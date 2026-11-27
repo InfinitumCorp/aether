@@ -21,6 +21,8 @@ class AetherApp : Application() {
         val profile = store.loadProfile() ?: return null
         return AetherNode(this, store, profile).also {
             it.start(); node = it; NodeService.start(this)
+            // Group files for members who were offline are rebuilt from the sealed local copy.
+            it.fileSource = { id -> features.media.resend(id) }
             // Photos, files and voice messages: hand every received offer/chunk to the media store.
             mediaScope.launch { it.incomingFiles.collect { (convo, e) -> runCatching { features.media.onIncoming(convo, e) } } }
             // Wipe for everyone: erase the files of the wiped messages too.

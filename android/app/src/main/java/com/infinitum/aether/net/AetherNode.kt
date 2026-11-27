@@ -650,7 +650,7 @@ class AetherNode(private val context: Context, private val store: Store, val pro
                 check(!g.left) { "You are no longer in this group" }
                 val e = event.copy(groupId = g.id)
                 val body = encodeSocial(e)
-                fanOut(g, g.members, body, now, queue = e.kind != SocialKind.TYPING && e.kind != SocialKind.READ)
+                fanOut(g, g.members, body, now, queue = e.kind !in UNQUEUED)
                 applyOwn(convo, e, now)
             } else {
                 check(!isGroupConvo(convo)) { "Unknown group" }
@@ -673,10 +673,34 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         }
     }
 
-    /** Sends queued group events to [convo]'s peer once its link is up. */
+    /**
+     * Rebuilds a sent file (offer and chunks) from local storage for a member that was offline.
+     * Set by the app from its media store; while null, queued files wait.
+     */
+    @Volatile var fileSource: ((String) -> Pair<SocialEvent, Sequence<SocialEvent>>?)? = null
+
+    /** Sends queued group events (and files, by reference) to [convo]'s peer once its link is up, in order. */
     private fun flushPending(convo: String) {
         val live = links[convo] ?: return
         for (p in chats.pendingFor(convo)) {
+            if (p.body.startsWith(FILE_REF)) {
+                val parts = p.body.removePrefix(FILE_REF).split("|")
+                val gid = parts.getOrNull(0).orEmpty()
+                val g = chats.groups.value[gid]
+                val src = fileSource ?: return
+                // Gone: the group was left, the peer was removed, or the file was deleted or wiped.
+                val built = if (g == null || g.left || pairScope(convo).second !in g.members) null else src(parts.getOrNull(1).orEmpty())
+                if (built != null) {
+                    val ts = System.currentTimeMillis().toULong()
+                    val ok = runCatching {
+                        live.link.send(ChatMessage(MessageKind.SOCIAL, ts, encodeSocial(built.first.copy(groupId = gid))))
+                        for (c in built.second) live.link.send(ChatMessage(MessageKind.SOCIAL, ts, encodeSocial(c.copy(groupId = gid))))
+                    }.isSuccess
+                    if (!ok) return
+                }
+                chats.done(p.qid)
+                continue
+            }
             if (runCatching { live.link.send(ChatMessage(MessageKind.SOCIAL, p.sentAtMs.toULong(), p.body)) }.isFailure) return
             chats.done(p.qid)
         }
@@ -890,6 +914,16 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         for (c in chunks) {
             sendSocial(convo, c).onFailure { return Result.failure(it) }
             onChunk(++n)
+        }
+        // Members offline right now get the file by reference when they reconnect, before the caption.
+        groupOf(convo)?.let { g ->
+            val me = localFor(g.via)?.keyHex
+            val now = System.currentTimeMillis()
+            for (m in g.members.distinct()) {
+                if (m == me) continue
+                val c = convoKey(g.via, m)
+                if (!links.containsKey(c)) chats.enqueue(c, FILE_REF + g.id + "|" + offer.id, now)
+            }
         }
         val e = socialEvent(SocialKind.MESSAGE).apply {
             id = randomId()
@@ -1282,6 +1316,10 @@ class AetherNode(private val context: Context, private val store: Store, val pro
 
     companion object {
         const val PORT = 7337
+        /** Never queued for offline group members: typing and read are momentary; files go by [FILE_REF]. */
+        private val UNQUEUED = setOf(SocialKind.TYPING, SocialKind.READ, SocialKind.FILE_OFFER, SocialKind.FILE_CHUNK)
+        /** Outbox entry naming a group file ("group id|file id"): can never be a valid social body. */
+        private const val FILE_REF = "\u0001file|"
         val BUNDLE_SIZES = listOf(1, 2, 5)
         private const val SERVICE_TYPE = "_aether._tcp."
         private const val CONNECT_TIMEOUT_MS = 8_000

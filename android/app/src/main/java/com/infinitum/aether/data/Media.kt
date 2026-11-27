@@ -243,6 +243,25 @@ class MediaStore(context: Context, private val vault: Vault) {
         return Outgoing(id, offer, chunks, mime, name, size)
     }
 
+    /**
+     * Offer and chunks of a file this device sent, rebuilt from the sealed local copy for a group
+     * member that was offline when it went out. Null when the file is gone or never completed.
+     */
+    fun resend(id: String): Pair<SocialEvent, Sequence<SocialEvent>>? {
+        val m = synchronized(metas) { metas[id] } ?: return null
+        if (!m.outgoing || !m.complete || !blob(id).exists()) return null
+        val f = m.file
+        val total = socialChunkCount(f.size.toULong())
+        val offer = socialEvent(SocialKind.FILE_OFFER).copy(id = id, text = f.name, mime = f.mime, size = f.size.toULong(), sha256 = m.sha256, total = total)
+        val chunks = sequence {
+            for (i in 0 until total.toInt()) {
+                val plain = readSegment(id, i) ?: error("local copy is damaged")
+                yield(socialEvent(SocialKind.FILE_CHUNK).copy(target = id, index = i.toUInt(), total = total, text = Base64.getEncoder().encodeToString(plain)))
+            }
+        }
+        return offer to chunks
+    }
+
     // ---- Receiving ------------------------------------------------------------------
 
     /** Handles a peer's [SocialKind.FILE_OFFER] or [SocialKind.FILE_CHUNK]; anything else is ignored. */
