@@ -66,6 +66,16 @@ can dial nodes but can't accept inbound connections; it has no burner numbers of
   mixed into the key schedule (`Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s`, protocol v2). Falls back
   to classical v1 for older peers, never for a contact already seen with v2. The chat header
   shows "post-quantum" or "classical".
+- **ÆTHER Talk™ messenger (military build).** On Android and in the browser, as `MessageKind 9`
+  events checked by the Rust core (`core/src/social.rs`): groups and unit channels with admin
+  roles (only admins post in a channel, change the group, pin or wipe); replies, forwards, edits,
+  delete for everyone, reactions; delivery and read receipts, typing; pins and search; photos,
+  files and voice notes (chunked, SHA-256 checked); disappearing-message timers and wipe for
+  everyone; precedence (Routine, Priority, Immediate, Flash) with high-priority alerts that show
+  nothing on the lock screen. Groups are fanned out pairwise inside the same encrypted sessions,
+  and events and files for offline members are queued until their link returns. Contacts come
+  from Key Drops in a chat or face to face from a QR key card: no phone numbers, no address-book
+  upload, no ads, no analytics.
 - **Device certificates.** `aether-ca` (in `core/`) runs an organization CA: Ed25519-signed
   certificates over device keys with cfssl-style profiles and serials. Each side sends its
   certificate in the encrypted handshake hello; the chat header shows "certified LABEL", and
@@ -122,6 +132,7 @@ cd core && cargo run --bin aether-ca -- init --key ca.key   # organization CA (k
 # With the Supabase registry (AETHER_SUPABASE_SERVICE_KEY set in your shell, never committed):
 cd core && cargo run --features registry --bin aether-ca -- sign --key ca.key --device <key hex> --label NAME --register
 cd android && ./gradlew assembleDebug
+node web/test/talk.test.mjs   # three browser operators over real Noise sessions: the Talk feature set
 ```
 
 Gradle runs `cargoNdkBuild` (Rust → `libaether_core.so` for arm64-v8a and x86_64),
