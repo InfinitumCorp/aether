@@ -15,9 +15,16 @@ function operator(name) {
     get: (k, d) => (data.has(k) ? JSON.parse(data.get(k)) : d),
     set: (k, v) => data.set(k, JSON.stringify(v)),
   };
-  const o = { name, identity: core.Identity.generate(), store, links: new Map(), contacts: {}, alerts: [] };
+  const blobs = new Map();
+  const files = {
+    get: async (k) => blobs.get(k) || null,
+    put: async (k, v) => { blobs.set(k, v); },
+    del: async (k) => { blobs.delete(k); },
+    dropConvo: async (c) => { for (const k of [...blobs.keys()]) if (k.startsWith(c + '|')) blobs.delete(k); },
+  };
+  const o = { name, identity: core.Identity.generate(), store, links: new Map(), contacts: {}, alerts: [], blobs };
   o.key = hex(o.identity.publicKey());
-  o.talk = createTalk({ core, store, me: () => o, contacts: () => o.contacts, links: o.links, onChange: () => {}, onAlert: (c, m) => o.alerts.push([c, m.prec]) });
+  o.talk = createTalk({ core, store, files, me: () => o, contacts: () => o.contacts, links: o.links, onChange: () => {}, onAlert: (c, m) => o.alerts.push([c, m.prec]) });
   return o;
 }
 
@@ -138,15 +145,27 @@ bravo.talk.togglePin(ch, onIt.id);
 pump();
 assert.equal(charlie.talk.settingsOf(ch).pins.length, 1);
 
-// Offline member: events are queued and delivered on reconnect.
+// Offline member: events and files are queued and delivered on reconnect, in order.
 disconnect(alpha, charlie);
 alpha.talk.sendText(ch, 'Charlie, report when back');
+const overlay = new File([new Uint8Array(70 * 1024).map((_, i) => i % 251)], 'overlay.bin', { type: 'application/octet-stream' });
+await alpha.talk.sendFile(ch, overlay, { caption: 'Updated overlay' });
 pump();
+await new Promise((r) => setTimeout(r, 20)); // Bravo checks the file's SHA-256 asynchronously
 assert.ok(!charlie.talk.msgsOf(ch).some((m) => m.body === 'Charlie, report when back'));
+const sentFile = alpha.talk.msgsOf(ch).at(-1).file;
+assert.ok([...bravo.blobs.keys()].some((k) => k.endsWith(':' + sentFile)), 'online member got the file at once');
 connect(alpha, charlie);
-alpha.talk.flush(charlie.key);
+await alpha.talk.flush(charlie.key);
 pump();
+await new Promise((r) => setTimeout(r, 20));
 assert.ok(charlie.talk.msgsOf(ch).some((m) => m.body === 'Charlie, report when back'));
+assert.equal(charlie.talk.msgsOf(ch).at(-1).body, 'Updated overlay');
+const got = [...charlie.blobs.entries()].find(([k]) => k.endsWith(':' + sentFile))?.[1];
+assert.ok(got, 'offline member got the queued file');
+assert.equal(got.size, overlay.size);
+assert.deepEqual(new Uint8Array(await got.blob.arrayBuffer()), new Uint8Array(await overlay.arrayBuffer()));
+assert.equal(alpha.store.get('aether.pending', []).filter((p) => p.k === charlie.key).length, 0, 'queue drained');
 
 // Remove Charlie; Charlie's later posts are ignored. Then wipe the group for everyone.
 alpha.talk.updateGroup(ch, { name: 'Alpha + Bravo', members: [bravo.key], admins: [bravo.key], channel: false });

@@ -48,15 +48,21 @@ async function fileOp(mode, fn) {
 }
 export const fileKey = (c, from, id) => `${c}|${from}:${id}`;
 export const getFile = (key) => fileOp('readonly', (s) => s.get(key)).catch(() => null);
-const putFile = (key, v) => fileOp('readwrite', (s) => s.put(v, key));
-const dropFiles = (c) => fileOp('readwrite', (s) => s.delete(IDBKeyRange.bound(c + '|', c + '|￿'))).catch(() => {});
 export const wipeFiles = () => fileOp('readwrite', (s) => s.clear()).catch(() => {});
+/** File storage used by the messenger; tests pass their own in `env.files`. */
+const idbFiles = {
+  get: getFile,
+  put: (key, v) => fileOp('readwrite', (s) => s.put(v, key)),
+  del: (key) => fileOp('readwrite', (s) => s.delete(key)).catch(() => {}),
+  dropConvo: (c) => fileOp('readwrite', (s) => s.delete(IDBKeyRange.bound(c + '|', c + '|￿'))).catch(() => {}),
+};
 
 /**
  * The messenger. `env` gives it the page's state: { core, store, me(), contacts(), links, onChange(convo), onAlert(convo, msg) }.
  */
 export function createTalk(env) {
   const { core, store } = env;
+  const files = env.files || idbFiles;
   const myKey = () => hex(env.me().identity.publicKey());
   let groups = store.get('aether.groups', {});
   const typing = new Map();       // convo -> Map(key -> until)
@@ -110,7 +116,7 @@ export function createTalk(env) {
     const keep = l.filter((m) => !m.exp || m.exp > now);
     if (keep.length !== l.length) {
       putMsgs(c, keep);
-      for (const m of l) if (m.exp && m.exp <= now && m.file) fileOp('readwrite', (s) => s.delete(fileKey(c, m.from, m.file))).catch(() => {});
+      for (const m of l) if (m.exp && m.exp <= now && m.file) files.del(fileKey(c, m.from, m.file));
     }
     return keep;
   }
@@ -118,7 +124,7 @@ export function createTalk(env) {
   function wipeLocal(c) {
     putMsgs(c, []);
     setSettings(c, (s) => ({ ...s, pins: [] }));
-    dropFiles(c);
+    files.dropConvo(c);
   }
 
   // ---- sending ------------------------------------------------------------------------------
@@ -128,22 +134,64 @@ export function createTalk(env) {
     try { l.fs.send(l.session.encrypt(kind, ts, body)); return true; } catch { return false; }
   }
 
+  const pending = () => store.get('aether.pending', []);
+  const qid = (p) => p.id || `${p.k}|${p.ts}|${(p.body || '').slice(-24)}`;
+
+  /** Sends `body` to every member; queues it (when `queue`) for members whose link is down. */
   function fanOut(members, body, ts, queue) {
     const mine = myKey();
-    const q = store.get('aether.pending', []);
+    const q = pending();
     for (const m of new Set(members)) {
       if (m === mine) continue;
-      if (!sendFrame(m, KIND.SOCIAL, ts, body) && queue) q.push({ k: m, body, ts });
+      if (!sendFrame(m, KIND.SOCIAL, ts, body) && queue) q.push({ id: rid(), k: m, body, ts });
     }
     store.set('aether.pending', q.slice(-1000));
   }
 
-  /** Sends queued group events to `k` once its link is up. */
-  function flush(k) {
-    const q = store.get('aether.pending', []);
-    const rest = [];
-    for (const p of q) if (p.k !== k || !sendFrame(k, KIND.SOCIAL, p.ts, p.body)) rest.push(p);
-    if (rest.length !== q.length) store.set('aether.pending', rest);
+  /** Queues a group file for members that are offline: only a reference is stored, the bytes stay in file storage. */
+  function queueFile(g, id, ts) {
+    const offline = g.members.filter((m) => m !== myKey() && env.links.get(m)?.state !== 'online');
+    if (!offline.length) return;
+    const q = pending();
+    for (const k of offline) q.push({ id: rid(), k, ts, file: { c: 'g:' + g.id, id } });
+    store.set('aether.pending', q.slice(-1000));
+  }
+
+  /** Re-sends a stored group file (offer and chunks) to `k`. 'gone' when the file no longer exists here. */
+  async function sendStoredFile(k, ref) {
+    const g = groupOf(ref.c);
+    const f = await files.get(fileKey(ref.c, myKey(), ref.id));
+    if (!g || g.left || !f || !g.members.includes(k)) return 'gone';
+    const buf = new Uint8Array(await f.blob.arrayBuffer());
+    const sha = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)));
+    const total = core.socialChunkCount(buf.length);
+    const frame = (e) => { e.groupId = g.id; try { return sendFrame(k, KIND.SOCIAL, Date.now(), core.encodeSocial(e)); } finally { e.free(); } };
+    if (!frame(social('file', { id: ref.id, text: f.name, mime: f.mime, size: buf.length, sha256: sha, total }))) return false;
+    for (let i = 0; i < total; i++) {
+      if (!frame(social('chunk', { target: ref.id, text: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)), index: i, total }))) return false;
+    }
+    return true;
+  }
+
+  const flushing = new Set();
+  /** Sends queued group events (and files) to `k` once its link is up, in the order they were queued. */
+  async function flush(k) {
+    if (flushing.has(k)) return;
+    flushing.add(k);
+    const done = new Set();
+    try {
+      for (const p of pending()) {
+        if (p.k !== k) continue;
+        if (p.file) {
+          const r = await sendStoredFile(k, p.file);
+          if (r === false) break;
+        } else if (!sendFrame(k, KIND.SOCIAL, p.ts, p.body)) break;
+        done.add(qid(p));
+      }
+    } finally {
+      flushing.delete(k);
+      if (done.size) store.set('aether.pending', pending().filter((p) => !done.has(qid(p))));
+    }
   }
 
   /** Sends event `e` to conversation `c` (fanned out for a group) and applies it here. Frees `e`. */
@@ -338,7 +386,7 @@ export function createTalk(env) {
     if (blob.size !== f.size) return;
     const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())));
     if (digest !== f.sha) return; // corrupted or tampered: dropped
-    await putFile(fileKey(f.c, f.from, f.id), { name: f.name, mime: f.mime, size: f.size, blob });
+    await files.put(fileKey(f.c, f.from, f.id), { name: f.name, mime: f.mime, size: f.size, blob });
     env.onChange(f.c);
   }
 
@@ -383,11 +431,14 @@ export function createTalk(env) {
       const total = core.socialChunkCount(buf.length);
       const name = (file.name || 'file').replace(/[\\/\n\r|]/g, '_').slice(0, 200) || 'file';
       const mime = /^[\w.+-]+\/[\w.+-]+$/.test(file.type) && file.type.length <= 100 ? file.type : 'application/octet-stream';
+      const ts = Date.now();
       send(c, social('file', { id, text: name, mime, size: buf.length, sha256: sha, total }));
       for (let i = 0; i < total; i++) {
         send(c, social('chunk', { target: id, text: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)), index: i, total }));
       }
-      await putFile(fileKey(c, myKey(), id), { name, mime, size: buf.length, blob: new Blob([buf], { type: mime }) });
+      await files.put(fileKey(c, myKey(), id), { name, mime, size: buf.length, blob: new Blob([buf], { type: mime }) });
+      const g = groupOf(c);
+      if (g) queueFile(g, id, ts); // before the caption, so offline members get the file first
       send(c, social('msg', { id: rid(), text: caption, target: id, precedence, expiresS: settingsOf(c).timer }));
     },
     edit: (c, id, text) => send(c, social('edit', { target: id, text })),
@@ -396,7 +447,7 @@ export function createTalk(env) {
       const l = msgsOf(c);
       const m = l.find((x) => x.id === id);
       putMsgs(c, l.filter((x) => x.id !== id));
-      if (m?.file) fileOp('readwrite', (s) => s.delete(fileKey(c, m.from, m.file))).catch(() => {});
+      if (m?.file) files.del(fileKey(c, m.from, m.file));
       env.onChange(c);
     },
     toggleReaction(c, id, emoji) {
