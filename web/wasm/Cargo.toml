@@ -12,6 +12,8 @@ crate-type = ["cdylib"]
 aether-core = { path = "../../core" }
 wasm-bindgen = "=0.2.100"
 getrandom = { version = "0.2", features = ["js"] }
+# QR key cards: pure Rust, SVG output only.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
 [profile.release]
 opt-level = "z"

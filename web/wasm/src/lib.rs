@@ -430,3 +430,11 @@ pub fn decode_social(body: String) -> Result<Social, JsError> {
 pub fn social_chunk_count(size: f64) -> u32 {
     core::social_chunk_count(size.max(0.0) as u64)
 }
+
+/// Renders `text` (a key card) as a QR code: an SVG document, black on white, medium error correction.
+#[wasm_bindgen(js_name = qrSvg)]
+pub fn qr_svg(text: String) -> Result<String, JsError> {
+    use qrcode::{render::svg, EcLevel, QrCode};
+    let code = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::M).map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(code.render::<svg::Color>().min_dimensions(240, 240).quiet_zone(true).dark_color(svg::Color("#000")).light_color(svg::Color("#fff")).build())
+}

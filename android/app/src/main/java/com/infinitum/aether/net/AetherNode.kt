@@ -562,7 +562,10 @@ class AetherNode(private val context: Context, private val store: Store, val pro
      * accepted only if the peer proves the scanned key. Returns the conversation.
      */
     fun pinScanned(text: String): Result<String> = runCatching {
-        val d = decodeKeyDrop(text.trim())
+        // Keep the address line even when it is empty (a browser's card has none).
+        val lines = text.replace("\r", "").trim().lines().map { it.trim() }.toMutableList()
+        while (lines.size < 5) lines.add("")
+        val d = decodeKeyDrop(lines.joinToString("\n"))
         val convo = pinDrop(d, "") ?: error("That is your own key card")
         connectPinned(convo)
         convo

@@ -49,6 +49,7 @@
       <div class="list-tools">
         <input id="convo-search" type="search" placeholder="Search chats" aria-label="Search chats" autocomplete="off">
         <button class="btn-secondary" id="new-group" type="button">New group +</button>
+        <button class="link" id="key-card" type="button">Key card</button>
         <button class="link" id="alerts" type="button" hidden>Enable Flash alerts</button>
       </div>
       <ul id="convos" class="rows"></ul>
@@ -135,6 +136,22 @@
   </main>
 
   <footer class="app-footer"><span>ÆTHER<sup class="tm">™</sup> MIL · Infinitum Corporation · <span id="core-ver"></span></span></footer>
+
+  <dialog id="dlg-card">
+    <form method="dialog" class="stack">
+      <h3>Key card</h3>
+      <p class="hint">Show this to a teammate's ÆTHER phone (Talk › QR › Scan theirs). It holds only this browser's public key and call sign: no phone number, no address book.</p>
+      <div id="card-qr" class="qr" role="img" aria-label="This browser's key card as a QR code"></div>
+      <p class="mono fp" id="card-fp"></p>
+      <label>Their key card <textarea id="card-paste" rows="4" placeholder="AETHER-DROP/1 …" spellcheck="false"></textarea></label>
+      <p class="status" id="card-status"></p>
+      <div class="row-actions">
+        <button class="link" value="cancel">Close</button>
+        <button class="link" id="card-copy" type="button">Copy mine</button>
+        <button class="btn-primary" id="card-pin" type="button">Pin and connect ↗</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="dlg-drop">
     <form method="dialog" class="stack">

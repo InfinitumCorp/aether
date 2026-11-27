@@ -117,3 +117,8 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; 
   .send { flex-wrap: wrap; }
   .send #send-text { flex: 1 1 100%; order: -1; }
 }
+
+/* Key card QR: always black on white so phones can scan it in dark mode too. */
+.qr { background: #fff; padding: 8px; width: 256px; max-width: 100%; margin: 0 auto; }
+.qr svg { display: block; width: 100%; height: auto; }
+#card-paste { width: 100%; font-family: var(--mono, monospace); font-size: 12px; }
