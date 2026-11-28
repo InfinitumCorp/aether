@@ -26,6 +26,8 @@ pub enum MessageKind {
     Eidetic,
     /// Messenger features (ids, replies, edits, reactions, receipts, typing, groups, files); `body` is an encoded [`crate::SocialEvent`].
     Social,
+    /// A push-to-talk voice frame; `body` is an encoded [`crate::VoiceFrame`]. Played, never stored.
+    Voice,
 }
 
 impl MessageKind {
@@ -40,6 +42,7 @@ impl MessageKind {
             Self::Field => 7,
             Self::Eidetic => 8,
             Self::Social => 9,
+            Self::Voice => 10,
         }
     }
     fn from_byte(b: u8) -> Option<Self> {
@@ -53,6 +56,7 @@ impl MessageKind {
             7 => Self::Field,
             8 => Self::Eidetic,
             9 => Self::Social,
+            10 => Self::Voice,
             _ => return None,
         })
     }

@@ -33,6 +33,7 @@ mod nav;
 mod session;
 mod social;
 mod vault;
+mod voice;
 
 pub use audit::{audit_append, audit_verify, AuditEntry};
 pub use eidetic::{
@@ -76,6 +77,7 @@ pub use social::{
     SOCIAL_MAX_FILE_BYTES, SOCIAL_TIMERS,
 };
 pub use vault::Vault;
+pub use voice::{decode_voice, encode_voice, VoiceFrame, VOICE_MAX_BURST_FRAMES, VOICE_MAX_FRAME_MS};
 
 /// Version byte of the plaintext message envelope (independent of the handshake version).
 pub const PROTOCOL_VERSION: u8 = 1;
