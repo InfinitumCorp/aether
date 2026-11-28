@@ -122,3 +122,6 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; 
 .qr { background: #fff; padding: 8px; width: 256px; max-width: 100%; margin: 0 auto; }
 .qr svg { display: block; width: 100%; height: auto; }
 #card-paste { width: 100%; font-family: var(--mono, monospace); font-size: 12px; }
+
+/* Push-to-talk: someone is transmitting in this chat. */
+.typing.ptt-live { color: #b3261e; font-weight: 600; }

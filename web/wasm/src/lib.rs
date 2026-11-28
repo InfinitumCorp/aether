@@ -106,6 +106,7 @@ fn kind_from(k: u8) -> Result<core::MessageKind, JsError> {
         7 => Field,
         8 => Eidetic,
         9 => Social,
+        10 => Voice,
         _ => return Err(JsError::new("unknown message kind")),
     })
 }
@@ -122,6 +123,7 @@ fn kind_to(k: core::MessageKind) -> u8 {
         Field => 7,
         Eidetic => 8,
         Social => 9,
+        Voice => 10,
     }
 }
 
@@ -437,4 +439,31 @@ pub fn qr_svg(text: String) -> Result<String, JsError> {
     use qrcode::{render::svg, EcLevel, QrCode};
     let code = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::M).map_err(|e| JsError::new(&e.to_string()))?;
     Ok(code.render::<svg::Color>().min_dimensions(240, 240).quiet_zone(true).dark_color(svg::Color("#000")).light_color(svg::Color("#fff")).build())
+}
+
+/// A push-to-talk voice frame (`MessageKind` 10). `pcm` is 16-bit little-endian mono samples.
+#[wasm_bindgen(getter_with_clone)]
+pub struct Voice {
+    #[wasm_bindgen(js_name = burstId)]
+    pub burst_id: String,
+    pub seq: u32,
+    pub last: bool,
+    #[wasm_bindgen(js_name = sampleRate)]
+    pub sample_rate: u32,
+    #[wasm_bindgen(js_name = groupId)]
+    pub group_id: String,
+    pub pcm: Vec<u8>,
+}
+
+/// Decodes and checks a push-to-talk frame (the browser plays them; it does not transmit).
+#[wasm_bindgen(js_name = decodeVoice)]
+pub fn decode_voice(body: String) -> Result<Voice, JsError> {
+    let f = core::decode_voice(body).map_err(err)?;
+    Ok(Voice { burst_id: f.burst_id, seq: f.seq, last: f.last, sample_rate: f.sample_rate, group_id: f.group_id, pcm: f.pcm })
+}
+
+/// Encodes a push-to-talk frame (used by tests and diagnostics).
+#[wasm_bindgen(js_name = encodeVoice)]
+pub fn encode_voice(burst_id: String, seq: u32, last: bool, sample_rate: u32, group_id: String, pcm: Vec<u8>) -> Result<String, JsError> {
+    core::encode_voice(core::VoiceFrame { burst_id, seq, last, sample_rate, group_id, pcm }).map_err(err)
 }

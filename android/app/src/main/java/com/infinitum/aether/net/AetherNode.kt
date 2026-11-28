@@ -71,6 +71,9 @@ import uniffi.aether_core.encodeKeyDrop
 import uniffi.aether_core.generateBurnCode
 import uniffi.aether_core.suggestCodename
 import uniffi.aether_core.verifyBurnCode
+import uniffi.aether_core.VoiceFrame
+import uniffi.aether_core.decodeVoice
+import uniffi.aether_core.encodeVoice
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -434,6 +437,7 @@ class AetherNode(private val context: Context, private val store: Store, val pro
                         _eideticInbox.update { (it + (convo to e)).takeLast(500) }
                     }.onFailure { Log.w(TAG, "ignored malformed eidetic message") }
                     MessageKind.SOCIAL -> onSocial(local, key, convo, msg)
+                    MessageKind.VOICE -> onVoice(local, key, convo, msg.body)
                     MessageKind.RECEIPT -> onReceipt(local, key, convo, msg.body)
                     else -> Unit
                 }
@@ -614,6 +618,46 @@ class AetherNode(private val context: Context, private val store: Store, val pro
      * `groupId` names the group when it was sent to one. For the media code to consume.
      */
     val incomingFiles: SharedFlow<Pair<String, SocialEvent>> = _incomingFiles.asSharedFlow()
+
+    // ---- ÆTHER Voice™ push-to-talk (MessageKind.VOICE): played by PushToTalk, never stored ----
+
+    /** A received push-to-talk frame: the chat it belongs to (contact or "g:<id>"), who spoke, the frame. */
+    class VoiceIn(val convo: String, val speakerKey: String, val speaker: String, val frame: VoiceFrame)
+    private val _voiceFrames = MutableSharedFlow<VoiceIn>(extraBufferCapacity = 256)
+    val voiceFrames: SharedFlow<VoiceIn> = _voiceFrames.asSharedFlow()
+
+    private fun onVoice(local: Local, key: String, pairConvo: String, body: String) {
+        val f = runCatching { decodeVoice(body) }.getOrElse { Log.w(TAG, "ignored malformed voice frame"); return }
+        val target = if (f.groupId.isEmpty()) pairConvo else {
+            val g = chats.groups.value[f.groupId] ?: return
+            // Same rules as posting: a current member, and in a unit channel only an admin keys up.
+            if (g.via != local.id || g.left || key !in g.members || (g.channel && !g.isAdmin(key))) return
+            "g:" + g.id
+        }
+        val speaker = _contacts.value[pairConvo]?.let { it.codename ?: it.name } ?: "Operator ${key.take(8)}"
+        _voiceFrames.tryEmit(VoiceIn(target, key, speaker, f))
+    }
+
+    /**
+     * Sends one push-to-talk frame to [convo]: straight to a contact, or to every online member of a
+     * group (never queued: late voice is useless). False when nothing can carry it.
+     */
+    fun sendVoice(convo: String, frame: VoiceFrame): Boolean {
+        val g = groupOf(convo)
+        if (g == null) {
+            val live = links[convo] ?: return false
+            return runCatching { live.link.send(ChatMessage(MessageKind.VOICE, System.currentTimeMillis().toULong(), encodeVoice(frame))) }.isSuccess
+        }
+        if (!canPostIn(convo)) return false
+        val body = runCatching { encodeVoice(frame.copy(groupId = g.id)) }.getOrElse { return false }
+        val me = localFor(g.via)?.keyHex ?: return false
+        val ts = System.currentTimeMillis().toULong()
+        for (m in g.members.distinct()) {
+            if (m == me) continue
+            links[convoKey(g.via, m)]?.let { live -> runCatching { live.link.send(ChatMessage(MessageKind.VOICE, ts, body)) } }
+        }
+        return true
+    }
     private val lastReadSent = ConcurrentHashMap<String, String>()
     private val lastTypingSent = ConcurrentHashMap<String, Long>()
     @Volatile private var compactPending = false

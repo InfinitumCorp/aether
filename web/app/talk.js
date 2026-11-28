@@ -5,7 +5,7 @@
 //
 // Messages, groups, pins and timers live in this browser's local storage; files in IndexedDB.
 
-export const KIND = { TEXT: 1, RECEIPT: 2, PING: 3, DROP: 4, BURN: 5, SOCIAL: 9 };
+export const KIND = { TEXT: 1, RECEIPT: 2, PING: 3, DROP: 4, BURN: 5, SOCIAL: 9, VOICE: 10 };
 export const TIMERS = [[0, 'Off'], [30, '30 seconds'], [300, '5 minutes'], [3600, '1 hour'], [28800, '8 hours'], [86400, '1 day'], [604800, '1 week']];
 export const PREC = { R: 'Routine', P: 'Priority', O: 'Immediate', Z: 'Flash' };
 export const REACTIONS = ['👍', '👎', '✅', '❌', '⚠️', '🎯'];

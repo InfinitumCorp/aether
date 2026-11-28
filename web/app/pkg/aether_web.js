@@ -282,6 +282,56 @@ export function qrSvg(text) {
 }
 
 /**
+ * Decodes and checks a push-to-talk frame (the browser plays them; it does not transmit).
+ * @param {string} body
+ * @returns {Voice}
+ */
+export function decodeVoice(body) {
+    const ptr0 = passStringToWasm0(body, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.decodeVoice(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return Voice.__wrap(ret[0]);
+}
+
+/**
+ * Encodes a push-to-talk frame (used by tests and diagnostics).
+ * @param {string} burst_id
+ * @param {number} seq
+ * @param {boolean} last
+ * @param {number} sample_rate
+ * @param {string} group_id
+ * @param {Uint8Array} pcm
+ * @returns {string}
+ */
+export function encodeVoice(burst_id, seq, last, sample_rate, group_id, pcm) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+        const ptr0 = passStringToWasm0(burst_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(group_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(pcm, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.encodeVoice(ptr0, len0, seq, last, sample_rate, ptr1, len1, ptr2, len2);
+        var ptr4 = ret[0];
+        var len4 = ret[1];
+        if (ret[3]) {
+            ptr4 = 0; len4 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred5_0 = ptr4;
+        deferred5_1 = len4;
+        return getStringFromWasm0(ptr4, len4);
+    } finally {
+        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+    }
+}
+
+/**
  * @param {string} body
  * @returns {Drop}
  */
@@ -1702,6 +1752,137 @@ export class Social {
         this.__wbg_ptr = ret >>> 0;
         SocialFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+}
+
+const VoiceFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_voice_free(ptr >>> 0, 1));
+/**
+ * A push-to-talk voice frame (`MessageKind` 10). `pcm` is 16-bit little-endian mono samples.
+ */
+export class Voice {
+
+    static __wrap(ptr) {
+        ptr = ptr >>> 0;
+        const obj = Object.create(Voice.prototype);
+        obj.__wbg_ptr = ptr;
+        VoiceFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        VoiceFinalization.unregister(this);
+        return ptr;
+    }
+
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_voice_free(ptr, 0);
+    }
+    /**
+     * @returns {string}
+     */
+    get burstId() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.__wbg_get_voice_burstId(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @param {string} arg0
+     */
+    set burstId(arg0) {
+        const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_drop_codename(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @returns {number}
+     */
+    get seq() {
+        const ret = wasm.__wbg_get_voice_seq(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} arg0
+     */
+    set seq(arg0) {
+        wasm.__wbg_set_voice_seq(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @returns {boolean}
+     */
+    get last() {
+        const ret = wasm.__wbg_get_voice_last(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @param {boolean} arg0
+     */
+    set last(arg0) {
+        wasm.__wbg_set_voice_last(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @returns {number}
+     */
+    get sampleRate() {
+        const ret = wasm.__wbg_get_voice_sampleRate(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} arg0
+     */
+    set sampleRate(arg0) {
+        wasm.__wbg_set_voice_sampleRate(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @returns {string}
+     */
+    get groupId() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.__wbg_get_voice_groupId(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @param {string} arg0
+     */
+    set groupId(arg0) {
+        const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_drop_name(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    get pcm() {
+        const ret = wasm.__wbg_get_voice_pcm(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @param {Uint8Array} arg0
+     */
+    set pcm(arg0) {
+        const ptr0 = passArray8ToWasm0(arg0, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_drop_publicKey(this.__wbg_ptr, ptr0, len0);
     }
 }
 

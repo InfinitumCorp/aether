@@ -4,6 +4,7 @@ import android.app.Application
 import com.infinitum.aether.data.Features
 import com.infinitum.aether.data.Store
 import com.infinitum.aether.net.AetherNode
+import com.infinitum.aether.net.PushToTalk
 import kotlinx.coroutines.launch
 
 class AetherApp : Application() {
@@ -12,6 +13,11 @@ class AetherApp : Application() {
 
     @Volatile
     var node: AetherNode? = null
+        private set
+
+    /** Push-to-talk for the running node; null until the node starts. */
+    @Volatile
+    var ptt: PushToTalk? = null
         private set
 
     /** Starts the node once a profile exists. Idempotent. */
@@ -27,6 +33,9 @@ class AetherApp : Application() {
             mediaScope.launch { it.incomingFiles.collect { (convo, e) -> runCatching { features.media.onIncoming(convo, e) } } }
             // Wipe for everyone: erase the files of the wiped messages too.
             mediaScope.launch { it.wipedFiles.collect { (_, id) -> runCatching { features.media.delete(id) } } }
+            // Push-to-talk: received frames play at once and are never stored.
+            val talk = PushToTalk(this, it).also { p -> ptt = p }
+            mediaScope.launch { it.voiceFrames.collect { v -> runCatching { talk.onFrame(v.convo, v.speakerKey, v.speaker, v.frame) } } }
         }
     }
 

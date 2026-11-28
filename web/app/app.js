@@ -2,6 +2,7 @@
 // this file moves opaque byte buffers between the bridge, the core and the page.
 import init, * as core from './pkg/aether_web.js';
 import { KIND, TIMERS, PREC, REACTIONS, createTalk, fileKey, getFile, wipeFiles, isGroup, rid } from './talk.js';
+import { createVoice } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const enc = new TextEncoder();
@@ -34,6 +35,14 @@ const talk = createTalk({
   onChange: (c) => refresh(c),
   onAlert: (c, m) => alertPrecedence(c, m),
 });
+// Push-to-talk: this browser listens to the net (the microphone stays off by policy).
+const voice = createVoice({
+  core,
+  talk,
+  nameOf: (k) => talk.nameOf(k),
+  onTalking: (c) => { if (c === current) renderTyping(); },
+});
+document.addEventListener('pointerdown', () => voice.unlock(), { once: true }); // browsers start audio only after a tap
 function saveContacts() { store.set('aether.contacts', contacts); }
 const bridgeUrl = () => store.get('aether.bridge', DEFAULT_BRIDGE);
 
@@ -218,6 +227,7 @@ function adopt(k, fs, session, cert) {
       if (talk.receive(k, m)) continue;
       if (m.kind === KIND.TEXT) addMsg(k, { id: 'l' + rid(), local: true, o: false, ts: m.sentAtMs, from: k, body: m.body });
       else if (m.kind === KIND.DROP) addMsg(k, { id: 'l' + rid(), local: true, o: false, ts: m.sentAtMs, from: k, body: m.body, drop: true });
+      else if (m.kind === KIND.VOICE) { voice.onFrame(k, m.body); continue; }
       else continue;
       refresh(k);
     }
@@ -338,7 +348,9 @@ function renderChat(scroll = true) {
 
 function renderTyping() {
   const who = talk.typingIn(current);
-  $('chat-typing').textContent = who.length ? `${who.join(', ')} ${who.length > 1 ? 'are' : 'is'} typing…` : '';
+  const speaker = voice.talkingIn(current);
+  $('chat-typing').textContent = speaker ? `● ${speaker} is talking` : who.length ? `${who.join(', ')} ${who.length > 1 ? 'are' : 'is'} typing…` : '';
+  $('chat-typing').classList.toggle('ptt-live', !!speaker);
 }
 
 function bubble(c, g, m, byId) {

@@ -263,6 +263,8 @@ internal fun TalkChat(node: AetherNode, convo: String, onBack: () -> Unit, onOpe
         error?.let {
             Text(it, color = Alert, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = GUTTER.dp, vertical = 4.dp).testTag("chat_error"))
         }
+        // ÆTHER Voice™ push-to-talk: same rights as posting (in a unit channel, admins only).
+        PttBar(convo, canTalk = canSend && editing == null)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = GUTTER.dp, vertical = 12.dp).navigationBarsPadding(),
             verticalAlignment = Alignment.CenterVertically,
