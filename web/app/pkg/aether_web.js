@@ -117,9 +117,20 @@ export function coreVersion() {
     }
 }
 
-function getArrayU8FromWasm0(ptr, len) {
-    ptr = ptr >>> 0;
-    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+/**
+ * @returns {string}
+ */
+export function suggestCodename() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.suggestCodename();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
 }
 
 function passArray8ToWasm0(arg, malloc) {
@@ -127,6 +138,84 @@ function passArray8ToWasm0(arg, malloc) {
     getUint8ArrayMemory0().set(arg, ptr / 1);
     WASM_VECTOR_LEN = arg.length;
     return ptr;
+}
+
+function takeFromExternrefTable0(idx) {
+    const value = wasm.__wbindgen_export_2.get(idx);
+    wasm.__externref_table_dealloc(idx);
+    return value;
+}
+/**
+ * Encodes a Key Drop body; `addresses` is a comma-separated list.
+ * @param {string} codename
+ * @param {string} name
+ * @param {Uint8Array} public_key
+ * @param {string} addresses
+ * @returns {string}
+ */
+export function encodeKeyDrop(codename, name, public_key, addresses) {
+    let deferred6_0;
+    let deferred6_1;
+    try {
+        const ptr0 = passStringToWasm0(codename, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(public_key, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passStringToWasm0(addresses, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ret = wasm.encodeKeyDrop(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+        var ptr5 = ret[0];
+        var len5 = ret[1];
+        if (ret[3]) {
+            ptr5 = 0; len5 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred6_0 = ptr5;
+        deferred6_1 = len5;
+        return getStringFromWasm0(ptr5, len5);
+    } finally {
+        wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+    }
+}
+
+/**
+ * @param {Uint8Array} payload
+ * @returns {Hello}
+ */
+export function decodeHello(payload) {
+    const ptr0 = passArray8ToWasm0(payload, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.decodeHello(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return Hello.__wrap(ret[0]);
+}
+
+/**
+ * Checks a peer's certificate (empty = none) against trusted CA keys (concatenated 32-byte keys).
+ * @param {Uint8Array} certificate
+ * @param {Uint8Array} trusted_ca_keys
+ * @param {Uint8Array} peer_public_key
+ * @param {number} now_ms
+ * @returns {PeerCert}
+ */
+export function checkPeerCertificate(certificate, trusted_ca_keys, peer_public_key, now_ms) {
+    const ptr0 = passArray8ToWasm0(certificate, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray8ToWasm0(trusted_ca_keys, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray8ToWasm0(peer_public_key, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.checkPeerCertificate(ptr0, len0, ptr1, len1, ptr2, len2, now_ms);
+    return PeerCert.__wrap(ret);
+}
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
 }
 
 function getArrayJsValueFromWasm0(ptr, len) {
@@ -148,30 +237,6 @@ function passArrayJsValueToWasm0(array, malloc) {
     }
     WASM_VECTOR_LEN = array.length;
     return ptr;
-}
-/**
- * Checks a peer's certificate (empty = none) against trusted CA keys (concatenated 32-byte keys).
- * @param {Uint8Array} certificate
- * @param {Uint8Array} trusted_ca_keys
- * @param {Uint8Array} peer_public_key
- * @param {number} now_ms
- * @returns {PeerCert}
- */
-export function checkPeerCertificate(certificate, trusted_ca_keys, peer_public_key, now_ms) {
-    const ptr0 = passArray8ToWasm0(certificate, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray8ToWasm0(trusted_ca_keys, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArray8ToWasm0(peer_public_key, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.checkPeerCertificate(ptr0, len0, ptr1, len1, ptr2, len2, now_ms);
-    return PeerCert.__wrap(ret);
-}
-
-function takeFromExternrefTable0(idx) {
-    const value = wasm.__wbindgen_export_2.get(idx);
-    wasm.__externref_table_dealloc(idx);
-    return value;
 }
 /**
  * @param {string} body
@@ -241,20 +306,6 @@ export function encodeHello(name, certificate) {
 }
 
 /**
- * @param {Uint8Array} payload
- * @returns {Hello}
- */
-export function decodeHello(payload) {
-    const ptr0 = passArray8ToWasm0(payload, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.decodeHello(ptr0, len0);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
-    }
-    return Hello.__wrap(ret[0]);
-}
-
-/**
  * Decodes a certificate without verifying it (to show what was imported).
  * @param {Uint8Array} certificate
  * @returns {CertInfo}
@@ -267,35 +318,6 @@ export function decodeDeviceCertificate(certificate) {
         throw takeFromExternrefTable0(ret[1]);
     }
     return CertInfo.__wrap(ret[0]);
-}
-
-function _assertClass(instance, klass) {
-    if (!(instance instanceof klass)) {
-        throw new Error(`expected instance of ${klass.name}`);
-    }
-}
-/**
- * @param {Social} event
- * @returns {string}
- */
-export function encodeSocial(event) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        _assertClass(event, Social);
-        const ret = wasm.encodeSocial(event.__wbg_ptr);
-        var ptr1 = ret[0];
-        var len1 = ret[1];
-        if (ret[3]) {
-            ptr1 = 0; len1 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred2_0 = ptr1;
-        deferred2_1 = len1;
-        return getStringFromWasm0(ptr1, len1);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
 }
 
 /**
@@ -349,6 +371,43 @@ export function encodeVoice(burst_id, seq, last, sample_rate, group_id, pcm) {
 }
 
 /**
+ * Settings toggle. Off (the default) leaves peer labels unchanged.
+ * @param {boolean} enabled
+ */
+export function setGeoRouting(enabled) {
+    wasm.setGeoRouting(enabled);
+}
+
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
+}
+/**
+ * @param {Social} event
+ * @returns {string}
+ */
+export function encodeSocial(event) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        _assertClass(event, Social);
+        const ret = wasm.encodeSocial(event.__wbg_ptr);
+        var ptr1 = ret[0];
+        var len1 = ret[1];
+        if (ret[3]) {
+            ptr1 = 0; len1 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred2_0 = ptr1;
+        deferred2_1 = len1;
+        return getStringFromWasm0(ptr1, len1);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * @param {string} body
  * @returns {Social}
  */
@@ -383,6 +442,81 @@ export function qrSvg(text) {
         const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.qrSvg(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * @returns {boolean}
+ */
+export function geoRoutingEnabled() {
+    const ret = wasm.geoRoutingEnabled();
+    return ret !== 0;
+}
+
+/**
+ * Peer label. Returns `endpoint` unchanged while geo routing is off.
+ * @param {string} endpoint
+ * @returns {string}
+ */
+export function describeEndpoint(endpoint) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(endpoint, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.describeEndpoint(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * Next lower version to retry after `failed`, or undefined when that would downgrade a peer
+ * known to speak `peer_floor`.
+ * @param {number} failed
+ * @param {number} peer_floor
+ * @returns {number | undefined}
+ */
+export function nextFallbackVersion(failed, peer_floor) {
+    const ret = wasm.nextFallbackVersion(failed, peer_floor);
+    return ret === 0xFFFFFF ? undefined : ret;
+}
+
+/**
+ * @param {number} session_version
+ * @param {number} peer_floor
+ * @returns {boolean}
+ */
+export function downgradeRefused(session_version, peer_floor) {
+    const ret = wasm.downgradeRefused(session_version, peer_floor);
+    return ret !== 0;
+}
+
+/**
+ * @param {Uint8Array} public_key
+ * @returns {string}
+ */
+export function fingerprint(public_key) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passArray8ToWasm0(public_key, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.fingerprint(ptr0, len0);
         var ptr2 = ret[0];
         var len2 = ret[1];
         if (ret[3]) {
@@ -489,57 +623,6 @@ export function parseBurnerNumber(input) {
 }
 
 /**
- * @returns {string}
- */
-export function suggestCodename() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.suggestCodename();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * Encodes a Key Drop body; `addresses` is a comma-separated list.
- * @param {string} codename
- * @param {string} name
- * @param {Uint8Array} public_key
- * @param {string} addresses
- * @returns {string}
- */
-export function encodeKeyDrop(codename, name, public_key, addresses) {
-    let deferred6_0;
-    let deferred6_1;
-    try {
-        const ptr0 = passStringToWasm0(codename, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passArray8ToWasm0(public_key, wasm.__wbindgen_malloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ptr3 = passStringToWasm0(addresses, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len3 = WASM_VECTOR_LEN;
-        const ret = wasm.encodeKeyDrop(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
-        var ptr5 = ret[0];
-        var len5 = ret[1];
-        if (ret[3]) {
-            ptr5 = 0; len5 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred6_0 = ptr5;
-        deferred6_1 = len5;
-        return getStringFromWasm0(ptr5, len5);
-    } finally {
-        wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
-    }
-}
-
-/**
  * @returns {number}
  */
 export function latestProtocol() {
@@ -561,53 +644,6 @@ export function protocolSuite(version) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * Next lower version to retry after `failed`, or undefined when that would downgrade a peer
- * known to speak `peer_floor`.
- * @param {number} failed
- * @param {number} peer_floor
- * @returns {number | undefined}
- */
-export function nextFallbackVersion(failed, peer_floor) {
-    const ret = wasm.nextFallbackVersion(failed, peer_floor);
-    return ret === 0xFFFFFF ? undefined : ret;
-}
-
-/**
- * @param {number} session_version
- * @param {number} peer_floor
- * @returns {boolean}
- */
-export function downgradeRefused(session_version, peer_floor) {
-    const ret = wasm.downgradeRefused(session_version, peer_floor);
-    return ret !== 0;
-}
-
-/**
- * @param {Uint8Array} public_key
- * @returns {string}
- */
-export function fingerprint(public_key) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passArray8ToWasm0(public_key, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.fingerprint(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -1103,7 +1139,7 @@ export class Hello {
     set certificate(arg0) {
         const ptr0 = passArray8ToWasm0(arg0, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        wasm.__wbg_set_drop_name(this.__wbg_ptr, ptr0, len0);
+        wasm.__wbg_set_hello_certificate(this.__wbg_ptr, ptr0, len0);
     }
 }
 
@@ -1361,7 +1397,7 @@ export class PeerCert {
     set profile(arg0) {
         const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        wasm.__wbg_set_drop_publicKey(this.__wbg_ptr, ptr0, len0);
+        wasm.__wbg_set_peercert_profile(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * @returns {string}
@@ -1659,7 +1695,7 @@ export class Social {
     set groupId(arg0) {
         const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        wasm.__wbg_set_certinfo_devicePublicKey(this.__wbg_ptr, ptr0, len0);
+        wasm.__wbg_set_social_groupId(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * @returns {string}

@@ -16,6 +16,8 @@
 //! * Burner numbers: disposable mesh numbers bound to their own keys, plus remote-burn codes.
 //! * [`Vault`]: an append-only encrypted record store (format v2: AES-256-GCM-SIV under
 //!   HKDF-SHA512-derived keys; legacy XChaCha20-Poly1305 vaults migrate on write).
+//! * Geo routing is off unless `INFINITUM_GEO_ENABLED` or the settings toggle turns it on.
+//!   While off, peer labels stay exactly as they were.
 
 uniffi::setup_scaffolding!();
 
@@ -27,13 +29,17 @@ mod envelope;
 mod error;
 mod field;
 mod fingerprint;
+pub mod geo;
 mod gpx;
 mod hello;
 mod identity;
 mod keydrop;
 mod nav;
+mod outbox;
+mod revocation;
 mod session;
 mod social;
+mod tak;
 mod vault;
 mod voice;
 
@@ -64,6 +70,7 @@ pub use devicecert::{
 pub use envelope::{ChatMessage, MessageKind, MAX_BODY_BYTES};
 pub use error::AetherError;
 pub use fingerprint::{fingerprint, fingerprint_matches, fingerprint_v1, safety_number, safety_number_matches, safety_number_v1};
+pub use geo::{describe_endpoint, geo_routing_enabled, set_geo_routing};
 pub use hello::{check_peer_certificate, decode_hello, encode_hello, Hello, PeerCertStatus, PeerCertificate};
 pub use identity::Identity;
 pub use nav::{
@@ -73,6 +80,7 @@ pub use nav::{
     UtmCoordinate,
 };
 pub use keydrop::{decode_key_drop, encode_key_drop, suggest_codename, KeyDrop};
+pub use revocation::{revocation_status, RevocationStatus};
 pub use session::{
     downgrade_refused, next_fallback_version, protocol_suite, Handshake, Session, LATEST_PROTOCOL, MIN_PROTOCOL, NOISE_PARAMS,
     NOISE_PARAMS_V2, NOISE_PARAMS_V3, PROLOGUE, PROLOGUE_V2, PROLOGUE_V3,

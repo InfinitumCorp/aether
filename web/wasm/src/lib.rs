@@ -18,6 +18,23 @@ pub fn core_version() -> String {
     core::core_version()
 }
 
+/// Settings toggle. Off (the default) leaves peer labels unchanged.
+#[wasm_bindgen(js_name = setGeoRouting)]
+pub fn set_geo_routing(enabled: bool) {
+    core::set_geo_routing(enabled);
+}
+
+#[wasm_bindgen(js_name = geoRoutingEnabled)]
+pub fn geo_routing_enabled() -> bool {
+    core::geo_routing_enabled()
+}
+
+/// Peer label. Returns `endpoint` unchanged while geo routing is off.
+#[wasm_bindgen(js_name = describeEndpoint)]
+pub fn describe_endpoint(endpoint: String) -> String {
+    core::describe_endpoint(endpoint)
+}
+
 #[wasm_bindgen]
 pub struct Identity(Arc<core::Identity>);
 
@@ -109,7 +126,7 @@ pub struct Message {
     pub body: String,
 }
 
-fn kind_from(k: u8) -> Result<core::MessageKind, JsError> {
+fn kind_from(k: u8) -> Result<core::MessageKind, &'static str> {
     use core::MessageKind::*;
     Ok(match k {
         1 => Text,
@@ -122,7 +139,7 @@ fn kind_from(k: u8) -> Result<core::MessageKind, JsError> {
         8 => Eidetic,
         9 => Social,
         10 => Voice,
-        _ => return Err(JsError::new("unknown message kind")),
+        _ => return Err("unknown message kind"),
     })
 }
 
@@ -148,7 +165,7 @@ pub struct Session(Arc<core::Session>);
 #[wasm_bindgen]
 impl Session {
     pub fn encrypt(&self, kind: u8, sent_at_ms: f64, body: String) -> Result<Vec<u8>, JsError> {
-        let m = core::ChatMessage { kind: kind_from(kind)?, sent_at_ms: sent_at_ms as u64, body };
+        let m = core::ChatMessage { kind: kind_from(kind).map_err(JsError::new)?, sent_at_ms: sent_at_ms as u64, body };
         self.0.encrypt(m).map_err(err)
     }
     pub fn decrypt(&self, frame: Vec<u8>) -> Result<Message, JsError> {
@@ -522,4 +539,42 @@ pub fn decode_voice(body: String) -> Result<Voice, JsError> {
 #[wasm_bindgen(js_name = encodeVoice)]
 pub fn encode_voice(burst_id: String, seq: u32, last: bool, sample_rate: u32, group_id: String, pcm: Vec<u8>) -> Result<String, JsError> {
     core::encode_voice(core::VoiceFrame { burst_id, seq, last, sample_rate, group_id, pcm }).map_err(err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair() -> (Session, Session) {
+        let a = Identity::generate();
+        let b = Identity::generate();
+        let i = Handshake::initiator(&a).unwrap();
+        let r = Handshake::responder(&b).unwrap();
+        let m1 = i.write_message(vec![]).unwrap();
+        r.read_message(m1).unwrap();
+        let m2 = r.write_message(b"bob".to_vec()).unwrap();
+        i.read_message(m2).unwrap();
+        let m3 = i.write_message(b"alice".to_vec()).unwrap();
+        r.read_message(m3).unwrap();
+        (i.finish().unwrap(), r.finish().unwrap())
+    }
+
+    #[test]
+    fn kinds_six_and_seven_round_trip_and_unknown_kind_fails() {
+        let (a, b) = pair();
+        for kind in [6u8, 7] {
+            let frame = a.encrypt(kind, 1.0, "lab".into()).unwrap();
+            let m = b.decrypt(frame).unwrap();
+            assert_eq!(m.kind, kind);
+            assert_eq!(m.body, "lab");
+            assert_eq!(m.sent_at_ms, 1.0);
+        }
+        let (a, b) = pair();
+        let frame = a.encrypt(1, 2.0, "hi".into()).unwrap();
+        let m = b.decrypt(frame).unwrap();
+        assert_eq!(m.kind, 1);
+        assert_eq!(m.body, "hi");
+        // JsError::new aborts off wasm, so the host check is the plain error from kind_from.
+        assert!(kind_from(99).is_err());
+    }
 }

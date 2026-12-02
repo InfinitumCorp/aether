@@ -48,11 +48,40 @@ document.addEventListener('pointerdown', () => voice.unlock(), { once: true }); 
 function saveContacts() { store.set('aether.contacts', contacts); }
 const bridgeUrl = () => store.get('aether.bridge', DEFAULT_BRIDGE);
 
+/** Saved geo-routing switch. `null` means the operator has never set it (stays off). */
+function geoStored() {
+  try {
+    const raw = localStorage.getItem('aether.geo');
+    if (raw === null) return null;
+    return JSON.parse(raw) === true;
+  } catch { return null; }
+}
+function applyGeoRouting(on) {
+  if (typeof core.setGeoRouting === 'function') core.setGeoRouting(!!on);
+}
+function renderGeo() {
+  const box = $('geo-routing');
+  if (!box) return;
+  const stored = geoStored();
+  const on = stored === null
+    ? (typeof core.geoRoutingEnabled === 'function' ? core.geoRoutingEnabled() : false)
+    : stored;
+  box.checked = !!on;
+  if (stored !== null) applyGeoRouting(on);
+}
+/** Address text for the page. While geo routing is off this is `addr` itself. */
+function showAddr(addr) {
+  if (!addr) return '';
+  if (typeof core.geoRoutingEnabled !== 'function' || !core.geoRoutingEnabled()) return addr;
+  if (typeof core.describeEndpoint !== 'function') return addr;
+  try { return core.describeEndpoint(addr); } catch { return addr; }
+}
+
 // ---- views ----------------------------------------------------------------------------------
 function show(v) {
   document.querySelectorAll('.view').forEach((s) => { s.hidden = s.id !== 'v-' + v; });
   if (v === 'home') renderHome();
-  if (v === 'about') { renderDiag(); renderCerts(); renderCid(); }
+  if (v === 'about') { renderDiag(); renderCerts(); renderCid(); renderGeo(); }
   if (v === 'connect') $('c-bridge').value = bridgeUrl();
   usage.track('view.' + v);
   window.scrollTo(0, 0);
@@ -103,7 +132,7 @@ function renderHome() {
     if (r.urgent) b.className = r.flash ? 'urgent flash' : 'urgent';
     b.innerHTML = '<span><span class="name"></span><br><span class="meta"></span></span><span class="side"><span class="meta state"></span><span class="badge"></span></span>';
     b.querySelector('.name').textContent = title(r.c);
-    b.querySelector('.meta').textContent = r.last ? preview(r.c, r.last) : g ? `${g.members.length} members` : (c.number ? core.formatBurnerNumber(c.number) : c.addr || '');
+    b.querySelector('.meta').textContent = r.last ? preview(r.c, r.last) : g ? `${g.members.length} members` : (c.number ? core.formatBurnerNumber(c.number) : showAddr(c.addr));
     b.querySelector('.state').textContent = g ? (g.left ? 'left' : g.channel ? 'channel' : 'group') : (c.verified ? 'Verified · ' : '') + (links.get(r.c)?.state || 'offline');
     const badge = b.querySelector('.badge');
     badge.textContent = r.n ? String(r.n) : '';
@@ -303,7 +332,7 @@ function renderChat(scroll = true) {
     const certText = !cert ? '' : cert.status === 'valid' ? ` · certified ${cert.label}` : cert.status === 'absent' ? ' · uncertified' : ` · certificate ${cert.status}`;
     $('chat-state').textContent = (online ? '■ End-to-end encrypted · online' : '□ Offline') + (pq ? ' · post-quantum' : online ? ' · classical' : '') + certText + (ct.verified ? ' · verified' : '');
     $('chat-state').title = cert && cert.status !== 'valid' ? cert.reason : online ? l.session.suite() : '';
-    $('chat-sub').textContent = [ct.number ? 'via ' + core.formatBurnerNumber(ct.number) : null, ct.pinned ? 'pinned key' : null, ct.addr].filter(Boolean).join(' · ');
+    $('chat-sub').textContent = [ct.number ? 'via ' + core.formatBurnerNumber(ct.number) : null, ct.pinned ? 'pinned key' : null, showAddr(ct.addr)].filter(Boolean).join(' · ');
   }
   $('chat-reconnect').hidden = !!g || online;
   $('chat-drop').hidden = !!g;
@@ -524,7 +553,7 @@ function renderDrop(li, m) {
   const key = hex(d.publicKey);
   li.innerHTML = '<p class="kicker">Key Drop</p><div class="code"></div><div class="who"></div><div class="mono fp"></div>';
   li.querySelector('.code').textContent = d.codename;
-  li.querySelector('.who').textContent = d.name + (d.addresses.length ? ' · ' + d.addresses.join(', ') : '');
+  li.querySelector('.who').textContent = d.name + (d.addresses.length ? ' · ' + d.addresses.map(showAddr).join(', ') : '');
   li.querySelector('.fp').textContent = key === hex(me.identity.publicKey()) ? 'Your key' : key.slice(0, 16) + '…';
   if (!m.o && key !== hex(me.identity.publicKey())) {
     const pinned = contacts[key]?.pinned;
@@ -860,6 +889,11 @@ function renderDiag() {
   }
   document.body.dataset.diag = out.every(([, r]) => r === 'Pass') ? 'pass' : 'fail';
 }
+$('geo-routing').addEventListener('change', () => {
+  const on = $('geo-routing').checked;
+  store.set('aether.geo', on);
+  applyGeoRouting(on);
+});
 $('wipe').addEventListener('click', () => {
   if (!confirm('Wipe this browser identity and every message stored here?')) return;
   usage.track('identity.wipe');
@@ -903,6 +937,7 @@ renderCid();
 if (cumulusToken()) usage.enable().catch(() => {});
 usage.track('app.open', { platform: 'web' });
 $('core-ver').textContent = 'core ' + core.coreVersion();
+if (geoStored() !== null) applyGeoRouting(geoStored());
 const saved = store.get('aether.id', null);
 if (saved) {
   me = { identity: core.Identity.fromSecret(unhex(saved.s)), name: saved.n };

@@ -69,8 +69,11 @@ import uniffi.aether_core.burnerNumberMatches
 import uniffi.aether_core.downgradeRefused
 import uniffi.aether_core.nextFallbackVersion
 import uniffi.aether_core.decodeKeyDrop
+import uniffi.aether_core.describeEndpoint
 import uniffi.aether_core.encodeKeyDrop
 import uniffi.aether_core.generateBurnCode
+import uniffi.aether_core.geoRoutingEnabled
+import uniffi.aether_core.setGeoRouting
 import uniffi.aether_core.suggestCodename
 import uniffi.aether_core.verifyBurnCode
 import uniffi.aether_core.VoiceFrame
@@ -147,6 +150,31 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         ),
     )
     val certSettings: StateFlow<CertSettings> = _certSettings.asStateFlow()
+    private val geoPrefs = context.getSharedPreferences("aether.geo", Context.MODE_PRIVATE)
+    private val _geoRouting = MutableStateFlow(initialGeo())
+    /** Persisted geo-routing switch. Off unless the operator saved it on, or the env flag is on. */
+    val geoRouting: StateFlow<Boolean> = _geoRouting.asStateFlow()
+
+    init {
+        if (geoPrefs.contains("enabled")) setGeoRouting(_geoRouting.value)
+    }
+
+    private fun initialGeo(): Boolean =
+        if (geoPrefs.contains("enabled")) geoPrefs.getBoolean("enabled", false)
+        else runCatching { geoRoutingEnabled() }.getOrDefault(false)
+
+    /** Saves the settings toggle and arms the core switch. `false` keeps existing behavior. */
+    fun setGeoRoutingEnabled(on: Boolean) {
+        geoPrefs.edit().putBoolean("enabled", on).apply()
+        runCatching { setGeoRouting(on) }
+        _geoRouting.value = on
+    }
+
+    /** Peer label for logs. While geo routing is off this is `endpoint` with no core call. */
+    private fun shown(endpoint: String): String {
+        if (!_geoRouting.value) return endpoint
+        return runCatching { describeEndpoint(endpoint) }.getOrDefault(endpoint)
+    }
     /** The certificate each live conversation's peer presented, as checked when it connected. */
     private val _peerCerts = MutableStateFlow<Map<String, PeerCertificate>>(emptyMap())
     val peerCerts: StateFlow<Map<String, PeerCertificate>> = _peerCerts.asStateFlow()
@@ -285,10 +313,10 @@ class AetherNode(private val context: Context, private val store: Store, val pro
             if (outcome != Outcome.HANDSHAKE_FAILED) return outcome == Outcome.DONE
             val next = nextFallbackVersion(version.toUByte(), floor.toUByte())?.toInt()
             if (next == null) {
-                if (floor > 0) _events.value = "Handshake v$version failed at $host:$port; fallback below v$floor refused for this contact"
+                if (floor > 0) _events.value = "Handshake v$version failed at ${shown("$host:$port")}; fallback below v$floor refused for this contact"
                 return false
             }
-            Log.i(TAG, "handshake v$version failed at $host:$port; retrying v$next")
+            Log.i(TAG, "handshake v$version failed at ${shown("$host:$port")}; retrying v$next")
             version = next
         }
     }
@@ -298,9 +326,9 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         try {
             sock.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
         } catch (e: Exception) {
-            Log.w(TAG, "connect $host:$port failed", e)
+            Log.w(TAG, "connect ${shown("$host:$port")} failed", e)
             runCatching { sock.close() }
-            _events.value = "Could not reach $host:$port"
+            _events.value = "Could not reach ${shown("$host:$port")}"
             return Outcome.UNREACHABLE
         }
         return adopt(sock, initiator = true, local = local, seenAt = "$host:$port", expectKey = expectKey, expectNumber = expectNumber, version = version)
@@ -368,12 +396,12 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         } catch (e: RemoteRejectedException) {
             runCatching { sock.close() }
             _events.value = if (certRefusal != null) {
-                "Refused $seenAt: no valid certificate (${certRefusal!!.reason})"
+                "Refused ${shown(seenAt)}: no valid certificate (${certRefusal!!.reason})"
             } else if (expectNumber != null) {
-                "Number mismatch at $seenAt: the peer doesn't hold ${formatNumber(expectNumber)}"
+                "Number mismatch at ${shown(seenAt)}: the peer doesn't hold ${formatNumber(expectNumber)}"
             } else {
                 val pin = expectKey?.let { _contacts.value[convoKey(local.id, it)] }
-                "Key mismatch at $seenAt: not ${pin?.codename ?: pin?.name ?: "the pinned operator"}"
+                "Key mismatch at ${shown(seenAt)}: not ${pin?.codename ?: pin?.name ?: "the pinned operator"}"
             }
             return Outcome.REFUSED
         } catch (e: Exception) {
@@ -387,24 +415,24 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         if (expectKey != null && key != expectKey) {
             link.close()
             val pin = _contacts.value[convoKey(local.id, expectKey)]
-            _events.value = "Key mismatch at $seenAt: not ${pin?.codename ?: pin?.name ?: "the pinned operator"}"
+            _events.value = "Key mismatch at ${shown(seenAt)}: not ${pin?.codename ?: pin?.name ?: "the pinned operator"}"
             return Outcome.REFUSED
         }
         if (expectNumber != null && !burnerNumberMatches(expectNumber, link.remoteKey)) {
             link.close()
-            _events.value = "Number mismatch at $seenAt: the peer doesn't hold ${formatNumber(expectNumber)}"
+            _events.value = "Number mismatch at ${shown(seenAt)}: the peer doesn't hold ${formatNumber(expectNumber)}"
             return Outcome.REFUSED
         }
         if (downgradeRefused(link.version.toUByte(), floorOf(link.remoteKey).toUByte())) {
             link.close()
-            _events.value = "Refused a v${link.version} session at $seenAt: this contact speaks handshake v${floorOf(link.remoteKey)}"
+            _events.value = "Refused a v${link.version} session at ${shown(seenAt)}: this contact speaks handshake v${floorOf(link.remoteKey)}"
             return Outcome.REFUSED
         }
         val peerCert = checkCert(link.peerHello, link.remoteKey)
         if (requireCert && peerCert.status != PeerCertStatus.VALID) {
             // Responder side (the dialer side already hung up before message 3).
             link.close()
-            _events.value = "Refused ${link.peerName} at $seenAt: no valid certificate (${peerCert.reason})"
+            _events.value = "Refused ${link.peerName} at ${shown(seenAt)}: no valid certificate (${peerCert.reason})"
             return Outcome.REFUSED
         }
         _peerCerts.update { it + (convo to peerCert) }
@@ -420,11 +448,23 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         setState(convo, LinkState.ONLINE)
         flushPending(convo)
         _events.value = "Secure session with ${link.peerName}" + (local.id?.let { " via ${formatNumber(numberOf(it))}" } ?: "")
+        for (queued in drainPending(convo)) {
+            runCatching { link.send(ChatMessage(MessageKind.TEXT, System.currentTimeMillis().toULong(), queued)) }
+                .onFailure { Log.w(TAG, "queued send failed") }
+        }
         try {
             while (true) {
                 val msg = link.receive()
                 when (msg.kind) {
-                    MessageKind.TEXT -> record(StoredMessage(key, false, msg.sentAtMs.toLong(), msg.body, via = local.id))
+                    MessageKind.TEXT -> {
+                        record(StoredMessage(key, false, msg.sentAtMs.toLong(), msg.body, via = local.id))
+                        val ack = msg.sentAtMs.toString()
+                        if (ack.all { it.isDigit() }) {
+                            runCatching {
+                                link.send(ChatMessage(MessageKind.RECEIPT, System.currentTimeMillis().toULong(), ack))
+                            }
+                        }
+                    }
                     MessageKind.KEY_DROP -> if (runCatching { decodeKeyDrop(msg.body) }.isSuccess) {
                         record(StoredMessage(key, false, msg.sentAtMs.toLong(), msg.body, drop = true, via = local.id))
                     } else {
@@ -507,6 +547,21 @@ class AetherNode(private val context: Context, private val store: Store, val pro
                 record(StoredMessage(live.link.remoteKey.toHex(), true, now, body, via = live.local.id, kind = tag))
             }.onFailure { Log.w(TAG, "send $tag failed", it) }
         }
+
+    /** Texts accepted while the peer is offline, flushed when the session comes up. Cap matches core `MAX_QUEUED`. */
+    private val pending = java.util.LinkedHashMap<String, ArrayDeque<String>>()
+
+    private fun enqueuePending(convo: String, text: String) {
+        synchronized(pending) {
+            val q = pending.getOrPut(convo) { ArrayDeque() }
+            if (q.size >= 100) q.removeFirst()
+            q.addLast(text)
+        }
+    }
+
+    private fun drainPending(convo: String): List<String> = synchronized(pending) {
+        pending.remove(convo)?.toList() ?: emptyList()
+    }
 
     /** Conversations with a live session, for "share to" pickers. */
     fun onlineConvos(): List<String> = links.keys.toList()
