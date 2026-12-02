@@ -51,6 +51,21 @@ impl Handshake {
     pub fn initiator(identity: &Identity) -> Result<Handshake, JsError> {
         core::Handshake::initiator(identity.0.clone()).map(Handshake).map_err(err)
     }
+    /// Dials protocol v2 (X25519 + ML-KEM-768), for peers that don't speak v3.
+    #[wasm_bindgen(js_name = initiatorV2)]
+    pub fn initiator_v2(identity: &Identity) -> Result<Handshake, JsError> {
+        core::Handshake::initiator_v2(identity.0.clone()).map(Handshake).map_err(err)
+    }
+    /// Dials a specific protocol version (1, 2 or 3).
+    #[wasm_bindgen(js_name = initiatorVersion)]
+    pub fn initiator_version(identity: &Identity, version: u8) -> Result<Handshake, JsError> {
+        core::Handshake::initiator_version(identity.0.clone(), version).map(Handshake).map_err(err)
+    }
+    /// Accepts only dialers at `min_version` or above.
+    #[wasm_bindgen(js_name = responderMin)]
+    pub fn responder_min(identity: &Identity, min_version: u8) -> Result<Handshake, JsError> {
+        core::Handshake::responder_min(identity.0.clone(), min_version).map(Handshake).map_err(err)
+    }
     /// Dials with protocol v1 (classical only), for peers that don't speak v2.
     #[wasm_bindgen(js_name = initiatorClassic)]
     pub fn initiator_classic(identity: &Identity) -> Result<Handshake, JsError> {
@@ -148,10 +163,14 @@ impl Session {
     pub fn protocol_version(&self) -> u8 {
         self.0.protocol_version()
     }
-    /// True when the session keys also depend on an ML-KEM-768 secret.
+    /// True when the session keys also depend on an ML-KEM secret (v2: 768, v3: 1024).
     #[wasm_bindgen(js_name = postQuantum)]
     pub fn post_quantum(&self) -> bool {
         self.0.post_quantum()
+    }
+    /// Cipher suite name, e.g. `Noise_XXpsk3_25519_AESGCM_SHA512 + ML-KEM-1024`.
+    pub fn suite(&self) -> String {
+        self.0.suite()
     }
     #[wasm_bindgen(js_name = remoteFingerprint)]
     pub fn remote_fingerprint(&self) -> String {
@@ -161,6 +180,43 @@ impl Session {
     pub fn safety_number(&self, local: &Identity) -> String {
         self.0.safety_number(local.0.clone())
     }
+}
+
+#[wasm_bindgen(js_name = latestProtocol)]
+pub fn latest_protocol() -> u8 {
+    core::LATEST_PROTOCOL
+}
+
+#[wasm_bindgen(js_name = protocolSuite)]
+pub fn protocol_suite(version: u8) -> String {
+    core::protocol_suite(version)
+}
+
+/// Next lower version to retry after `failed`, or undefined when that would downgrade a peer
+/// known to speak `peer_floor`.
+#[wasm_bindgen(js_name = nextFallbackVersion)]
+pub fn next_fallback_version(failed: u8, peer_floor: u8) -> Option<u8> {
+    core::next_fallback_version(failed, peer_floor)
+}
+
+#[wasm_bindgen(js_name = downgradeRefused)]
+pub fn downgrade_refused(session_version: u8, peer_floor: u8) -> bool {
+    core::downgrade_refused(session_version, peer_floor)
+}
+
+#[wasm_bindgen]
+pub fn fingerprint(public_key: Vec<u8>) -> Result<String, JsError> {
+    core::fingerprint(public_key).map_err(err)
+}
+
+#[wasm_bindgen(js_name = fingerprintMatches)]
+pub fn fingerprint_matches(public_key: Vec<u8>, fingerprint: String) -> bool {
+    core::fingerprint_matches(public_key, fingerprint)
+}
+
+#[wasm_bindgen(js_name = safetyNumberMatches)]
+pub fn safety_number_matches(key_a: Vec<u8>, key_b: Vec<u8>, number: String) -> bool {
+    core::safety_number_matches(key_a, key_b, number)
 }
 
 #[wasm_bindgen(js_name = burnerNumber)]

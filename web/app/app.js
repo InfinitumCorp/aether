@@ -168,24 +168,34 @@ class FrameSocket {
 /** Dials addr through the bridge and runs the Noise XX handshake as initiator. */
 class IdentityRefused extends Error {}
 
-// Dials with the hybrid post-quantum handshake (v2) and falls back to classical v1 only for a
-// peer that has never completed v2 with us, so an attacker can't strip ML-KEM from a known
-// post-quantum contact by breaking the first attempt.
+// Highest handshake version a contact has ever completed with us (0 = unknown). Contacts saved
+// before v3 only carry `pq`, which means v2.
+const floorOf = (k) => { const c = k && contacts[k]; return c ? Math.max(c.v || 0, c.pq ? 2 : 0) : 0; };
+
+// Dials with the 512 suite (v3: AES-256-GCM / SHA-512 / ML-KEM-1024) and falls back through v2
+// and v1 only via the core's protected negotiation: never below what the peer is known to speak,
+// so an attacker can't strip protection from a known contact by breaking the first attempt.
 async function dial(addr, opts = {}) {
-  try {
-    return await dialOnce(addr, opts, false);
-  } catch (e) {
-    if (e instanceof IdentityRefused) throw e;
-    const known = opts.expectKey && contacts[opts.expectKey];
-    if (known?.pq) throw new Error('This contact speaks the post-quantum handshake and this attempt did not. Not falling back.');
-    return await dialOnce(addr, opts, true);
+  let version = core.latestProtocol();
+  for (;;) {
+    try {
+      return await dialOnce(addr, opts, version);
+    } catch (e) {
+      if (e instanceof IdentityRefused) throw e;
+      const next = core.nextFallbackVersion(version, floorOf(opts.expectKey));
+      if (next === undefined) {
+        if (version > 1) throw new Error(`This contact speaks handshake v${floorOf(opts.expectKey) || version} and this attempt failed. Not falling back.`);
+        throw e;
+      }
+      version = next;
+    }
   }
 }
 
-async function dialOnce(addr, { expectKey = null, expectNumber = null } = {}, classic) {
+async function dialOnce(addr, { expectKey = null, expectNumber = null } = {}, version = core.latestProtocol()) {
   const fs = new FrameSocket(`${bridgeUrl()}?to=${encodeURIComponent(addr)}`);
   await fs.opened;
-  const hs = classic ? core.Handshake.initiatorClassic(me.identity) : core.Handshake.initiator(me.identity);
+  const hs = core.Handshake.initiatorVersion(me.identity, version);
   try {
     fs.send(hs.writeMessage(new Uint8Array()));                       // -> e (+ ML-KEM key in v2)
     const hello = core.decodeHello(hs.readMessage(await fs.next()));  // <- e, ee, s, es (+ ML-KEM ciphertext, hello)
@@ -195,7 +205,7 @@ async function dialOnce(addr, { expectKey = null, expectNumber = null } = {}, cl
     if (!rk) throw new Error('No remote key');
     if (expectKey && hex(rk) !== expectKey) throw new IdentityRefused('That node is not the pinned key. Hung up before revealing this identity.');
     if (expectNumber && core.burnerNumber(rk) !== expectNumber) throw new IdentityRefused('That node does not hold this number. Hung up before revealing this identity.');
-    if (classic && contacts[hex(rk)]?.pq) throw new IdentityRefused('This contact speaks the post-quantum handshake. Refusing a classical session.');
+    if (core.downgradeRefused(version, floorOf(hex(rk)))) throw new IdentityRefused(`This contact speaks handshake v${floorOf(hex(rk))}. Refusing a downgraded v${version} session.`);
     const cfg = certConfig();
     const cert = core.checkPeerCertificate(hello.certificate, unhex(cfg.cas.join('')), rk, Date.now());
     if (cfg.require && cert.status !== 'valid') throw new IdentityRefused(`That node has no valid certificate (${cert.reason}). Hung up before revealing this identity.`);
@@ -203,7 +213,7 @@ async function dialOnce(addr, { expectKey = null, expectNumber = null } = {}, cl
     const session = hs.finish();
     const k = hex(session.remotePublicKey());
     const prev = contacts[k] || {};
-    contacts[k] = { ...prev, name: (peerName || 'Unnamed peer').slice(0, 64), addr, number: expectNumber || prev.number || null, verified: !!prev.verified, pq: !!prev.pq || session.postQuantum() };
+    contacts[k] = { ...prev, name: (peerName || 'Unnamed peer').slice(0, 64), addr, number: expectNumber || prev.number || null, verified: !!prev.verified, pq: !!prev.pq || session.postQuantum(), v: Math.max(prev.v || 0, session.protocolVersion()) };
     saveContacts();
     adopt(k, fs, session, { status: cert.status, label: cert.label, reason: cert.reason });
     return k;
@@ -291,7 +301,7 @@ function renderChat(scroll = true) {
     const cert = online ? l.cert : null;
     const certText = !cert ? '' : cert.status === 'valid' ? ` · certified ${cert.label}` : cert.status === 'absent' ? ' · uncertified' : ` · certificate ${cert.status}`;
     $('chat-state').textContent = (online ? '■ End-to-end encrypted · online' : '□ Offline') + (pq ? ' · post-quantum' : online ? ' · classical' : '') + certText + (ct.verified ? ' · verified' : '');
-    $('chat-state').title = cert && cert.status !== 'valid' ? cert.reason : '';
+    $('chat-state').title = cert && cert.status !== 'valid' ? cert.reason : online ? l.session.suite() : '';
     $('chat-sub').textContent = [ct.number ? 'via ' + core.formatBurnerNumber(ct.number) : null, ct.pinned ? 'pinned key' : null, ct.addr].filter(Boolean).join(' · ');
   }
   $('chat-reconnect').hidden = !!g || online;
@@ -781,7 +791,7 @@ function renderDiag() {
     const m = sr.decrypt(si.encrypt(KIND.TEXT, Date.now(), 'ping'));
     return m.body === 'ping' && si.safetyNumber(a) === sr.safetyNumber(b);
   });
-  check('Post-quantum handshake (X25519 + ML-KEM-768)', () => {
+  check(`Handshake v${core.latestProtocol()}: ${core.protocolSuite(core.latestProtocol())}`, () => {
     const a = core.Identity.generate(), b = core.Identity.generate();
     const i = core.Handshake.initiator(a), r = core.Handshake.responder(b);
     r.readMessage(i.writeMessage(new Uint8Array()));
@@ -793,7 +803,15 @@ function renderDiag() {
     c.readMessage(rc.writeMessage(new Uint8Array()));
     rc.readMessage(c.writeMessage(new Uint8Array()));
     const sc = c.finish();
-    return si.postQuantum() && sr.postQuantum() && !sc.postQuantum() && sr.decrypt(si.encrypt(KIND.TEXT, 0, 'pq')).body === 'pq';
+    const v2 = core.Handshake.initiatorV2(a), r2 = core.Handshake.responder(b);
+    r2.readMessage(v2.writeMessage(new Uint8Array()));
+    v2.readMessage(r2.writeMessage(new Uint8Array()));
+    r2.readMessage(v2.writeMessage(new Uint8Array()));
+    const s2 = v2.finish();
+    // A v3 contact must never be accepted over v2, and the fallback must stop at its floor.
+    const guarded = core.downgradeRefused(2, 3) && core.nextFallbackVersion(3, 3) === undefined;
+    return si.protocolVersion() === 3 && sr.protocolVersion() === 3 && s2.protocolVersion() === 2 && s2.postQuantum()
+      && !sc.postQuantum() && guarded && sr.decrypt(si.encrypt(KIND.TEXT, 0, 'pq')).body === 'pq';
   });
   check('Key card round trip and QR rendering', () => {
     const card = core.encodeKeyDrop('Diag', 'Diag', me.identity.publicKey(), '');

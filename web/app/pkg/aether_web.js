@@ -129,59 +129,6 @@ function passArray8ToWasm0(arg, malloc) {
     return ptr;
 }
 
-function takeFromExternrefTable0(idx) {
-    const value = wasm.__wbindgen_export_2.get(idx);
-    wasm.__externref_table_dealloc(idx);
-    return value;
-}
-/**
- * @param {Uint8Array} payload
- * @returns {Hello}
- */
-export function decodeHello(payload) {
-    const ptr0 = passArray8ToWasm0(payload, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.decodeHello(ptr0, len0);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
-    }
-    return Hello.__wrap(ret[0]);
-}
-
-/**
- * Decodes a certificate without verifying it (to show what was imported).
- * @param {Uint8Array} certificate
- * @returns {CertInfo}
- */
-export function decodeDeviceCertificate(certificate) {
-    const ptr0 = passArray8ToWasm0(certificate, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.decodeDeviceCertificate(ptr0, len0);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
-    }
-    return CertInfo.__wrap(ret[0]);
-}
-
-/**
- * Checks a peer's certificate (empty = none) against trusted CA keys (concatenated 32-byte keys).
- * @param {Uint8Array} certificate
- * @param {Uint8Array} trusted_ca_keys
- * @param {Uint8Array} peer_public_key
- * @param {number} now_ms
- * @returns {PeerCert}
- */
-export function checkPeerCertificate(certificate, trusted_ca_keys, peer_public_key, now_ms) {
-    const ptr0 = passArray8ToWasm0(certificate, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray8ToWasm0(trusted_ca_keys, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArray8ToWasm0(peer_public_key, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.checkPeerCertificate(ptr0, len0, ptr1, len1, ptr2, len2, now_ms);
-    return PeerCert.__wrap(ret);
-}
-
 function getArrayJsValueFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     const mem = getDataViewMemory0();
@@ -202,135 +149,30 @@ function passArrayJsValueToWasm0(array, malloc) {
     WASM_VECTOR_LEN = array.length;
     return ptr;
 }
-
-function _assertClass(instance, klass) {
-    if (!(instance instanceof klass)) {
-        throw new Error(`expected instance of ${klass.name}`);
-    }
-}
 /**
- * @param {Social} event
- * @returns {string}
+ * Checks a peer's certificate (empty = none) against trusted CA keys (concatenated 32-byte keys).
+ * @param {Uint8Array} certificate
+ * @param {Uint8Array} trusted_ca_keys
+ * @param {Uint8Array} peer_public_key
+ * @param {number} now_ms
+ * @returns {PeerCert}
  */
-export function encodeSocial(event) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        _assertClass(event, Social);
-        const ret = wasm.encodeSocial(event.__wbg_ptr);
-        var ptr1 = ret[0];
-        var len1 = ret[1];
-        if (ret[3]) {
-            ptr1 = 0; len1 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred2_0 = ptr1;
-        deferred2_1 = len1;
-        return getStringFromWasm0(ptr1, len1);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * @param {string} body
- * @returns {Social}
- */
-export function decodeSocial(body) {
-    const ptr0 = passStringToWasm0(body, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+export function checkPeerCertificate(certificate, trusted_ca_keys, peer_public_key, now_ms) {
+    const ptr0 = passArray8ToWasm0(certificate, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.decodeSocial(ptr0, len0);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
-    }
-    return Social.__wrap(ret[0]);
+    const ptr1 = passArray8ToWasm0(trusted_ca_keys, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray8ToWasm0(peer_public_key, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.checkPeerCertificate(ptr0, len0, ptr1, len1, ptr2, len2, now_ms);
+    return PeerCert.__wrap(ret);
 }
 
-/**
- * @param {number} size
- * @returns {number}
- */
-export function socialChunkCount(size) {
-    const ret = wasm.socialChunkCount(size);
-    return ret >>> 0;
+function takeFromExternrefTable0(idx) {
+    const value = wasm.__wbindgen_export_2.get(idx);
+    wasm.__externref_table_dealloc(idx);
+    return value;
 }
-
-/**
- * Renders `text` (a key card) as a QR code: an SVG document, black on white, medium error correction.
- * @param {string} text
- * @returns {string}
- */
-export function qrSvg(text) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.qrSvg(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Decodes and checks a push-to-talk frame (the browser plays them; it does not transmit).
- * @param {string} body
- * @returns {Voice}
- */
-export function decodeVoice(body) {
-    const ptr0 = passStringToWasm0(body, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.decodeVoice(ptr0, len0);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
-    }
-    return Voice.__wrap(ret[0]);
-}
-
-/**
- * Encodes a push-to-talk frame (used by tests and diagnostics).
- * @param {string} burst_id
- * @param {number} seq
- * @param {boolean} last
- * @param {number} sample_rate
- * @param {string} group_id
- * @param {Uint8Array} pcm
- * @returns {string}
- */
-export function encodeVoice(burst_id, seq, last, sample_rate, group_id, pcm) {
-    let deferred5_0;
-    let deferred5_1;
-    try {
-        const ptr0 = passStringToWasm0(burst_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(group_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passArray8ToWasm0(pcm, wasm.__wbindgen_malloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ret = wasm.encodeVoice(ptr0, len0, seq, last, sample_rate, ptr1, len1, ptr2, len2);
-        var ptr4 = ret[0];
-        var len4 = ret[1];
-        if (ret[3]) {
-            ptr4 = 0; len4 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred5_0 = ptr4;
-        deferred5_1 = len4;
-        return getStringFromWasm0(ptr4, len4);
-    } finally {
-        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
-    }
-}
-
 /**
  * @param {string} body
  * @returns {Drop}
@@ -396,6 +238,194 @@ export function encodeHello(name, certificate) {
     var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v3;
+}
+
+/**
+ * @param {Uint8Array} payload
+ * @returns {Hello}
+ */
+export function decodeHello(payload) {
+    const ptr0 = passArray8ToWasm0(payload, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.decodeHello(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return Hello.__wrap(ret[0]);
+}
+
+/**
+ * Decodes a certificate without verifying it (to show what was imported).
+ * @param {Uint8Array} certificate
+ * @returns {CertInfo}
+ */
+export function decodeDeviceCertificate(certificate) {
+    const ptr0 = passArray8ToWasm0(certificate, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.decodeDeviceCertificate(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return CertInfo.__wrap(ret[0]);
+}
+
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
+}
+/**
+ * @param {Social} event
+ * @returns {string}
+ */
+export function encodeSocial(event) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        _assertClass(event, Social);
+        const ret = wasm.encodeSocial(event.__wbg_ptr);
+        var ptr1 = ret[0];
+        var len1 = ret[1];
+        if (ret[3]) {
+            ptr1 = 0; len1 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred2_0 = ptr1;
+        deferred2_1 = len1;
+        return getStringFromWasm0(ptr1, len1);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * Decodes and checks a push-to-talk frame (the browser plays them; it does not transmit).
+ * @param {string} body
+ * @returns {Voice}
+ */
+export function decodeVoice(body) {
+    const ptr0 = passStringToWasm0(body, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.decodeVoice(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return Voice.__wrap(ret[0]);
+}
+
+/**
+ * Encodes a push-to-talk frame (used by tests and diagnostics).
+ * @param {string} burst_id
+ * @param {number} seq
+ * @param {boolean} last
+ * @param {number} sample_rate
+ * @param {string} group_id
+ * @param {Uint8Array} pcm
+ * @returns {string}
+ */
+export function encodeVoice(burst_id, seq, last, sample_rate, group_id, pcm) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+        const ptr0 = passStringToWasm0(burst_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(group_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(pcm, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.encodeVoice(ptr0, len0, seq, last, sample_rate, ptr1, len1, ptr2, len2);
+        var ptr4 = ret[0];
+        var len4 = ret[1];
+        if (ret[3]) {
+            ptr4 = 0; len4 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred5_0 = ptr4;
+        deferred5_1 = len4;
+        return getStringFromWasm0(ptr4, len4);
+    } finally {
+        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+    }
+}
+
+/**
+ * @param {string} body
+ * @returns {Social}
+ */
+export function decodeSocial(body) {
+    const ptr0 = passStringToWasm0(body, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.decodeSocial(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return Social.__wrap(ret[0]);
+}
+
+/**
+ * @param {number} size
+ * @returns {number}
+ */
+export function socialChunkCount(size) {
+    const ret = wasm.socialChunkCount(size);
+    return ret >>> 0;
+}
+
+/**
+ * Renders `text` (a key card) as a QR code: an SVG document, black on white, medium error correction.
+ * @param {string} text
+ * @returns {string}
+ */
+export function qrSvg(text) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.qrSvg(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * @param {Uint8Array} public_key
+ * @param {string} fingerprint
+ * @returns {boolean}
+ */
+export function fingerprintMatches(public_key, fingerprint) {
+    const ptr0 = passArray8ToWasm0(public_key, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(fingerprint, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.fingerprintMatches(ptr0, len0, ptr1, len1);
+    return ret !== 0;
+}
+
+/**
+ * @param {Uint8Array} key_a
+ * @param {Uint8Array} key_b
+ * @param {string} number
+ * @returns {boolean}
+ */
+export function safetyNumberMatches(key_a, key_b, number) {
+    const ptr0 = passArray8ToWasm0(key_a, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray8ToWasm0(key_b, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passStringToWasm0(number, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.safetyNumberMatches(ptr0, len0, ptr1, len1, ptr2, len2);
+    return ret !== 0;
 }
 
 /**
@@ -506,6 +536,78 @@ export function encodeKeyDrop(codename, name, public_key, addresses) {
         return getStringFromWasm0(ptr5, len5);
     } finally {
         wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+    }
+}
+
+/**
+ * @returns {number}
+ */
+export function latestProtocol() {
+    const ret = wasm.latestProtocol();
+    return ret;
+}
+
+/**
+ * @param {number} version
+ * @returns {string}
+ */
+export function protocolSuite(version) {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.protocolSuite(version);
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Next lower version to retry after `failed`, or undefined when that would downgrade a peer
+ * known to speak `peer_floor`.
+ * @param {number} failed
+ * @param {number} peer_floor
+ * @returns {number | undefined}
+ */
+export function nextFallbackVersion(failed, peer_floor) {
+    const ret = wasm.nextFallbackVersion(failed, peer_floor);
+    return ret === 0xFFFFFF ? undefined : ret;
+}
+
+/**
+ * @param {number} session_version
+ * @param {number} peer_floor
+ * @returns {boolean}
+ */
+export function downgradeRefused(session_version, peer_floor) {
+    const ret = wasm.downgradeRefused(session_version, peer_floor);
+    return ret !== 0;
+}
+
+/**
+ * @param {Uint8Array} public_key
+ * @returns {string}
+ */
+export function fingerprint(public_key) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passArray8ToWasm0(public_key, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.fingerprint(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -798,6 +900,19 @@ export class Handshake {
         return ret !== 0;
     }
     /**
+     * Dials protocol v2 (X25519 + ML-KEM-768), for peers that don't speak v3.
+     * @param {Identity} identity
+     * @returns {Handshake}
+     */
+    static initiatorV2(identity) {
+        _assertClass(identity, Identity);
+        const ret = wasm.handshake_initiatorV2(identity.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Handshake.__wrap(ret[0]);
+    }
+    /**
      * @param {Uint8Array} message
      * @returns {Uint8Array}
      */
@@ -811,6 +926,20 @@ export class Handshake {
         var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v2;
+    }
+    /**
+     * Accepts only dialers at `min_version` or above.
+     * @param {Identity} identity
+     * @param {number} min_version
+     * @returns {Handshake}
+     */
+    static responderMin(identity, min_version) {
+        _assertClass(identity, Identity);
+        const ret = wasm.handshake_responderMin(identity.__wbg_ptr, min_version);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Handshake.__wrap(ret[0]);
     }
     /**
      * @param {Uint8Array} payload
@@ -842,6 +971,20 @@ export class Handshake {
     static initiatorClassic(identity) {
         _assertClass(identity, Identity);
         const ret = wasm.handshake_initiatorClassic(identity.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Handshake.__wrap(ret[0]);
+    }
+    /**
+     * Dials a specific protocol version (1, 2 or 3).
+     * @param {Identity} identity
+     * @param {number} version
+     * @returns {Handshake}
+     */
+    static initiatorVersion(identity, version) {
+        _assertClass(identity, Identity);
+        const ret = wasm.handshake_initiatorVersion(identity.__wbg_ptr, version);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -1294,7 +1437,7 @@ export class Session {
         wasm.__wbg_session_free(ptr, 0);
     }
     /**
-     * True when the session keys also depend on an ML-KEM-768 secret.
+     * True when the session keys also depend on an ML-KEM secret (v2: 768, v3: 1024).
      * @returns {boolean}
      */
     postQuantum() {
@@ -1342,6 +1485,22 @@ export class Session {
         let deferred1_1;
         try {
             const ret = wasm.session_remoteFingerprint(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * Cipher suite name, e.g. `Noise_XXpsk3_25519_AESGCM_SHA512 + ML-KEM-1024`.
+     * @returns {string}
+     */
+    suite() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.session_suite(this.__wbg_ptr);
             deferred1_0 = ret[0];
             deferred1_1 = ret[1];
             return getStringFromWasm0(ret[0], ret[1]);

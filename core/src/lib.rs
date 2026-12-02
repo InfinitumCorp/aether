@@ -6,14 +6,16 @@
 //!
 //! * [`Identity`]: a long-term X25519 static key and its human-readable fingerprint.
 //! * [`Handshake`] / [`Session`]: mutually authenticated, forward-secret channels built on
-//!   the Noise `XX` pattern. Protocol v2 (default) is hybrid post-quantum: X25519 plus an
-//!   ML-KEM-768 secret mixed in as `psk3` (`Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s`); v1
-//!   (`Noise_XX_25519_ChaChaPoly_BLAKE2s`) remains for fallback.
+//!   the Noise `XX` pattern. Protocol v3 (default, the 512 suite) is
+//!   `Noise_XXpsk3_25519_AESGCM_SHA512` with an ML-KEM-1024 secret mixed in as `psk3`; v2
+//!   (`Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s` + ML-KEM-768) and v1
+//!   (`Noise_XX_25519_ChaChaPoly_BLAKE2s`) remain as downgrade-protected fallbacks.
 //! * [`CertificateAuthority`]: Ed25519 device certificates over identity keys (cfssl-style profiles).
 //! * [`ChatMessage`]: the versioned plaintext envelope carried inside a session.
 //! * [`KeyDrop`]: an identity key card shared under a codename inside a session.
 //! * Burner numbers: disposable mesh numbers bound to their own keys, plus remote-burn codes.
-//! * [`Vault`]: an append-only, XChaCha20-Poly1305 encrypted record store.
+//! * [`Vault`]: an append-only encrypted record store (format v2: AES-256-GCM-SIV under
+//!   HKDF-SHA512-derived keys; legacy XChaCha20-Poly1305 vaults migrate on write).
 
 uniffi::setup_scaffolding!();
 
@@ -61,7 +63,7 @@ pub use devicecert::{
 };
 pub use envelope::{ChatMessage, MessageKind, MAX_BODY_BYTES};
 pub use error::AetherError;
-pub use fingerprint::{fingerprint, safety_number};
+pub use fingerprint::{fingerprint, fingerprint_matches, fingerprint_v1, safety_number, safety_number_matches, safety_number_v1};
 pub use hello::{check_peer_certificate, decode_hello, encode_hello, Hello, PeerCertStatus, PeerCertificate};
 pub use identity::Identity;
 pub use nav::{
@@ -71,7 +73,10 @@ pub use nav::{
     UtmCoordinate,
 };
 pub use keydrop::{decode_key_drop, encode_key_drop, suggest_codename, KeyDrop};
-pub use session::{Handshake, Session, LATEST_PROTOCOL, NOISE_PARAMS, NOISE_PARAMS_V2, PROLOGUE, PROLOGUE_V2};
+pub use session::{
+    downgrade_refused, next_fallback_version, protocol_suite, Handshake, Session, LATEST_PROTOCOL, MIN_PROTOCOL, NOISE_PARAMS,
+    NOISE_PARAMS_V2, NOISE_PARAMS_V3, PROLOGUE, PROLOGUE_V2, PROLOGUE_V3,
+};
 pub use social::{
     decode_social, encode_social, social_chunk_count, social_event, social_validate, SocialEvent, SocialKind, SOCIAL_CHUNK_BYTES,
     SOCIAL_MAX_FILE_BYTES, SOCIAL_TIMERS,
@@ -85,5 +90,11 @@ pub const PROTOCOL_VERSION: u8 = 1;
 /// Returns the core library version, for diagnostics screens.
 #[uniffi::export]
 pub fn core_version() -> String {
-    format!("{} (handshake v{}, envelope v{})", env!("CARGO_PKG_VERSION"), LATEST_PROTOCOL, PROTOCOL_VERSION)
+    format!(
+        "{} (handshake v{} {}, envelope v{})",
+        env!("CARGO_PKG_VERSION"),
+        LATEST_PROTOCOL,
+        protocol_suite(LATEST_PROTOCOL),
+        PROTOCOL_VERSION
+    )
 }
