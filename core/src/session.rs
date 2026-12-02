@@ -771,4 +771,23 @@ mod tests {
         assert_eq!(protocol_suite(1), NOISE_PARAMS);
         assert_eq!(protocol_suite(9), "unknown");
     }
+
+    #[test]
+    fn kat_ml_kem_1024_deterministic() {
+        use kem::Decapsulate;
+        use ml_kem::{B32, EncapsulateDeterministic};
+        use sha2::{Digest, Sha512};
+        let (d, z, m) = (B32::from([1u8; 32]), B32::from([2u8; 32]), B32::from([3u8; 32]));
+        let (dk, ek) = MlKem1024::generate_deterministic(&d, &z);
+        let ek_bytes = ek.as_bytes();
+        assert_eq!(ek_bytes.len(), EK_LEN_1024);
+        let (ct, ss) = ek.encapsulate_deterministic(&m).unwrap();
+        assert_eq!(ct.len(), CT_LEN_1024);
+        assert_eq!(dk.decapsulate(&ct).unwrap(), ss);
+        let h = |b: &[u8]| Sha512::digest(b).iter().take(16).map(|x| format!("{x:02x}")).collect::<String>();
+        assert_eq!(
+            format!("{} {} {}", h(&ek_bytes), h(&ct), h(&ss)),
+            "5a9d6cc1b937843ed57819bb535e1b59 138189594adab5f94cebc7352c15cf6b fef4396bb9dd2c18b46ca99ebb1069db"
+        );
+    }
 }
