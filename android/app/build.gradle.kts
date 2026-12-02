@@ -38,6 +38,9 @@ android {
 
     buildFeatures { compose = true }
 
+    // Baseline covers UniFFI-generated Cleaner calls (runtime-guarded) and one pre-existing BOM.
+    lint { baseline = file("lint-baseline.xml") }
+
     sourceSets["main"].java.srcDir(layout.buildDirectory.dir("generated/uniffi/kotlin"))
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/uniffi/jniLibs"))
 
