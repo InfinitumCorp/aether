@@ -4,6 +4,7 @@ import init, * as core from './pkg/aether_web.js';
 import { KIND, TIMERS, PREC, REACTIONS, createTalk, fileKey, getFile, wipeFiles, isGroup, rid } from './talk.js';
 import { createVoice } from './voice.js';
 import { usage, cumulusToken } from './usage.js';
+import { createCumulusId } from './cumulus-id.js';
 
 const $ = (id) => document.getElementById(id);
 const enc = new TextEncoder();
@@ -51,7 +52,7 @@ const bridgeUrl = () => store.get('aether.bridge', DEFAULT_BRIDGE);
 function show(v) {
   document.querySelectorAll('.view').forEach((s) => { s.hidden = s.id !== 'v-' + v; });
   if (v === 'home') renderHome();
-  if (v === 'about') { renderDiag(); renderCerts(); }
+  if (v === 'about') { renderDiag(); renderCerts(); renderCid(); }
   if (v === 'connect') $('c-bridge').value = bridgeUrl();
   usage.track('view.' + v);
   window.scrollTo(0, 0);
@@ -880,6 +881,24 @@ $('f-enroll').addEventListener('submit', (e) => {
 });
 
 await init();
+// Sign in with Cumulus ID (cumulus-id.js): the only sign-in; there is no local passcode or password.
+const cid = createCumulusId();
+globalThis.CumulusID = { token: () => cid.token(), profile: () => cid.profile() };
+let cidError = '';
+cid.restore();
+try { await cid.completeReturn(); } catch (e) { cidError = e.message; }
+function renderCid() {
+  const p = cid.profile();
+  $('cid-line').textContent = p ? `Signed in with Cumulus ID as ${p.display}.` : 'Sign in with your Cumulus ID. No passcode or separate password is used.';
+  $('cid-signin').hidden = $('cid-create').hidden = !!p;
+  $('cid-out').hidden = !p;
+  $('cid-status').textContent = cidError;
+  $('cid-status').className = cidError ? 'status err' : 'status';
+}
+$('cid-signin').addEventListener('click', () => cid.signIn().catch((e) => { cidError = e.message; renderCid(); }));
+$('cid-create').addEventListener('click', () => cid.signIn({ create: true }).catch((e) => { cidError = e.message; renderCid(); }));
+$('cid-out').addEventListener('click', () => { cid.signOut(); renderCid(); });
+renderCid();
 // HRVST usage: built in, always on, idle until an endpoint and a Cumulus ID token exist (usage.js).
 if (cumulusToken()) usage.enable().catch(() => {});
 usage.track('app.open', { platform: 'web' });

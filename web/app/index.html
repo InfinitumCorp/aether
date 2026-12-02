@@ -122,6 +122,17 @@
       <h2>Self-test</h2>
       <ol id="diag" class="rows"></ol>
 
+      <div class="card stack" id="cid">
+        <p class="kicker">Cumulus ID</p>
+        <p class="hint" id="cid-line">Sign in with your Cumulus ID. No passcode or separate password is used.</p>
+        <p class="status" id="cid-status"></p>
+        <div class="row-actions">
+          <button class="btn-primary" id="cid-signin" type="button">Sign in with Cumulus ID</button>
+          <button class="btn-secondary" id="cid-create" type="button">Create a Cumulus ID</button>
+          <button class="btn-secondary" id="cid-out" type="button" hidden>Sign out</button>
+        </div>
+      </div>
+
       <div class="card stack" id="certs">
         <p class="kicker">Device certificate</p>
         <p class="hint">An ÆTHER CA (<span class="mono">aether-ca</span>) signs this browser's identity key. Peers that trust the CA see it as certified.</p>
