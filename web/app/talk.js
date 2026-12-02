@@ -157,15 +157,23 @@ export function createTalk(env) {
     store.set('aether.pending', q.slice(-1000));
   }
 
-  /** Re-sends a stored group file (offer and chunks) to `k`. 'gone' when the file no longer exists here. */
+  /** Queues event `body` for direct contact `k` (durable: kept in storage until its link returns). */
+  function enqueue(k, body, ts, mid) {
+    const q = pending();
+    q.push({ id: rid(), k, body, ts, mid: mid || undefined });
+    store.set('aether.pending', q.slice(-1000));
+  }
+
+  /** Re-sends a stored file (offer and chunks) to `k`, for a group or a direct chat. 'gone' when it no longer applies. */
   async function sendStoredFile(k, ref) {
     const g = groupOf(ref.c);
     const f = await files.get(fileKey(ref.c, myKey(), ref.id));
-    if (!g || g.left || !f || !g.members.includes(k)) return 'gone';
+    if (!f) return 'gone';
+    if (g ? g.left || !g.members.includes(k) : ref.c !== k) return 'gone';
     const buf = new Uint8Array(await f.blob.arrayBuffer());
     const sha = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)));
     const total = core.socialChunkCount(buf.length);
-    const frame = (e) => { e.groupId = g.id; try { return sendFrame(k, KIND.SOCIAL, Date.now(), core.encodeSocial(e)); } finally { e.free(); } };
+    const frame = (e) => { if (g) e.groupId = g.id; try { return sendFrame(k, KIND.SOCIAL, Date.now(), core.encodeSocial(e)); } finally { e.free(); } };
     if (!frame(social('file', { id: ref.id, text: f.name, mime: f.mime, size: buf.length, sha256: sha, total }))) return false;
     for (let i = 0; i < total; i++) {
       if (!frame(social('chunk', { target: ref.id, text: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)), index: i, total }))) return false;
@@ -187,6 +195,7 @@ export function createTalk(env) {
           if (r === false) break;
         } else if (!sendFrame(k, KIND.SOCIAL, p.ts, p.body)) break;
         done.add(qid(p));
+        if (p.mid && mutate(k, p.mid, (m) => (m.q ? { ...m, q: false } : null))) env.onChange(k);
       }
     } finally {
       flushing.delete(k);
@@ -199,6 +208,7 @@ export function createTalk(env) {
     try {
       const ts = Date.now();
       const g = groupOf(c);
+      let queued = false;
       if (g) {
         if (g.left) throw new Error('You are no longer in this group');
         e.groupId = g.id;
@@ -206,22 +216,27 @@ export function createTalk(env) {
         // Typing and read are never queued; neither are file chunks (too large for storage).
         fanOut(g.members, core.encodeSocial(e), ts, !['typing', 'read', 'file', 'chunk'].includes(kind));
       } else {
-        if (env.links.get(c)?.state !== 'online') throw new Error('Not connected');
-        if (!sendFrame(c, KIND.SOCIAL, ts, core.encodeSocial(e))) throw new Error('Not connected');
+        const body = core.encodeSocial(e);
+        if (!sendFrame(c, KIND.SOCIAL, ts, body)) {
+          // Durable offline delivery: everything but typing, read and raw file frames waits for the link.
+          if (['typing', 'read', 'file', 'chunk'].includes(e.kind) || !env.contacts()[c]) throw new Error('Not connected');
+          enqueue(c, body, ts, e.kind === 'msg' ? e.id : null);
+          queued = true;
+        }
       }
-      applyOwn(c, e, ts);
+      applyOwn(c, e, ts, queued);
     } finally {
       e.free();
     }
   }
 
-  function applyOwn(c, e, ts) {
+  function applyOwn(c, e, ts, queued = false) {
     const me = myKey();
     switch (e.kind) {
       case 'msg':
         addMsg(c, {
           id: e.id, o: true, ts, from: me, body: e.text, replyTo: e.replyTo || null, fwd: e.forwarded,
-          prec: e.precedence, exp: e.expiresS ? ts + e.expiresS * 1000 : 0, file: e.target || null, dl: 0,
+          prec: e.precedence, exp: e.expiresS ? ts + e.expiresS * 1000 : 0, file: e.target || null, dl: 0, q: queued || undefined,
         });
         break;
       case 'edit': mutate(c, e.target, (m) => (m.o && !m.deleted ? { ...m, body: e.text, edited: true } : null)); break;
@@ -405,7 +420,7 @@ export function createTalk(env) {
     isAdmin: (c) => { const g = groupOf(c); return !g || (g.admins.includes(myKey()) && !g.left); },
     canPost(c) {
       const g = groupOf(c);
-      if (!g) return env.links.get(c)?.state === 'online';
+      if (!g) return env.links.get(c)?.state === 'online' || !!env.contacts()[c]; // offline: queued
       return !g.left && (!g.channel || g.admins.includes(myKey()));
     },
     typingIn(c) {
@@ -432,13 +447,22 @@ export function createTalk(env) {
       const name = (file.name || 'file').replace(/[\\/\n\r|]/g, '_').slice(0, 200) || 'file';
       const mime = /^[\w.+-]+\/[\w.+-]+$/.test(file.type) && file.type.length <= 100 ? file.type : 'application/octet-stream';
       const ts = Date.now();
-      send(c, social('file', { id, text: name, mime, size: buf.length, sha256: sha, total }));
-      for (let i = 0; i < total; i++) {
-        send(c, social('chunk', { target: id, text: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)), index: i, total }));
+      const g = groupOf(c);
+      const direct = !g && env.links.get(c)?.state === 'online';
+      if (g || direct) {
+        send(c, social('file', { id, text: name, mime, size: buf.length, sha256: sha, total }));
+        for (let i = 0; i < total; i++) {
+          send(c, social('chunk', { target: id, text: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)), index: i, total }));
+        }
       }
       await files.put(fileKey(c, myKey(), id), { name, mime, size: buf.length, blob: new Blob([buf], { type: mime }) });
-      const g = groupOf(c);
       if (g) queueFile(g, id, ts); // before the caption, so offline members get the file first
+      else if (!direct) {
+        if (!env.contacts()[c]) throw new Error('Not connected');
+        const q = pending(); // direct chat offline: queue the file by reference, the bytes stay in file storage
+        q.push({ id: rid(), k: c, ts, file: { c, id } });
+        store.set('aether.pending', q.slice(-1000));
+      }
       send(c, social('msg', { id: rid(), text: caption, target: id, precedence, expiresS: settingsOf(c).timer }));
     },
     edit: (c, id, text) => send(c, social('edit', { target: id, text })),

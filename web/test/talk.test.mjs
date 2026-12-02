@@ -183,4 +183,27 @@ bravo.talk.leaveGroup(g2);
 pump();
 assert.deepEqual(alpha.talk.groups()[g2.slice(2)].admins, [alpha.key]);
 
+// Direct chat offline: text and files are queued durably (marked queued) and delivered on reconnect.
+disconnect(alpha, bravo);
+assert.equal(alpha.talk.canPost(bravo.key), true, 'a known contact can be written to offline');
+alpha.talk.sendText(bravo.key, 'Rally at checkpoint 2');
+const map = new File([new Uint8Array(40 * 1024).map((_, i) => (i * 7) % 253)], 'map.bin', { type: 'application/octet-stream' });
+await alpha.talk.sendFile(bravo.key, map, { caption: 'Route map' });
+const queuedText = alpha.talk.msgsOf(bravo.key).find((m) => m.body === 'Rally at checkpoint 2');
+assert.equal(queuedText.q, true, 'shown as queued while offline');
+assert.ok(alpha.store.get('aether.pending', []).some((p) => p.k === bravo.key), 'kept in durable storage');
+assert.throws(() => alpha.talk.sendText(operator('Stranger').key, 'hi'), /Not connected/, 'unknown keys are not queued');
+connect(alpha, bravo);
+await alpha.talk.flush(bravo.key);
+pump();
+await new Promise((r) => setTimeout(r, 20));
+assert.ok(bravo.talk.msgsOf(alpha.key).some((m) => m.body === 'Rally at checkpoint 2'));
+assert.equal(bravo.talk.msgsOf(alpha.key).at(-1).body, 'Route map');
+const mapId = alpha.talk.msgsOf(bravo.key).at(-1).file;
+const gotMap = [...bravo.blobs.entries()].find(([k]) => k.endsWith(':' + mapId))?.[1];
+assert.ok(gotMap, 'queued direct file delivered');
+assert.deepEqual(new Uint8Array(await gotMap.blob.arrayBuffer()), new Uint8Array(await map.arrayBuffer()));
+assert.ok(!alpha.talk.msgsOf(bravo.key).some((m) => m.q), 'queued marks cleared after delivery');
+assert.equal(alpha.store.get('aether.pending', []).filter((p) => p.k === bravo.key).length, 0, 'direct queue drained');
+
 console.log('talk.test.mjs: all checks passed');

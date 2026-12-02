@@ -282,7 +282,7 @@ function openChat(k) {
 
 function chatSignature(c) {
   const l = talk.msgsOf(c);
-  return [l.length, l.at(-1)?.id, l.reduce((n, m) => n + (m.dl || 0) + (m.edited ? 1 : 0) + Object.keys(m.reactions || {}).length, 0), talk.settingsOf(c).pins.join()].join('|');
+  return [l.length, l.at(-1)?.id, l.reduce((n, m) => n + (m.dl || 0) + (m.q ? 10 : 0) + (m.edited ? 1 : 0) + Object.keys(m.reactions || {}).length, 0), talk.settingsOf(c).pins.join()].join('|');
 }
 
 function renderChat(scroll = true) {
@@ -332,7 +332,7 @@ function renderChat(scroll = true) {
   // Composer.
   $('f-send').hidden = !canPost;
   $('send-note').hidden = canPost;
-  $('send-note').textContent = g?.left ? 'You are no longer in this group.' : g?.channel ? 'Unit channel: only admins post.' : 'Offline. Reconnect to send.';
+  $('send-note').textContent = g?.left ? 'You are no longer in this group.' : g?.channel ? 'Unit channel: only admins post.' : 'Not a contact yet. Pin their key to send.';
   const rb = $('reply-bar');
   const target = byId.get(editing || replyTo);
   rb.hidden = !target;
@@ -406,7 +406,7 @@ function bubble(c, g, m, byId) {
     li.append(div);
   }
   const t = document.createElement('time');
-  const ticks = m.o && !m.local ? [' · ✓ sent', ' · ✓✓ delivered', ' · ✓✓ read'][m.dl || 0] : '';
+  const ticks = m.o && !m.local ? (m.q ? ' · ⏳ queued' : [' · ✓ sent', ' · ✓✓ delivered', ' · ✓✓ read'][m.dl || 0]) : '';
   t.textContent = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (m.edited ? ' · edited' : '') + (m.exp ? ' · ⏱ ' + untilText(m.exp) : '') + ticks;
   if (m.dl === 2) t.className = 'read';
   li.append(t);
