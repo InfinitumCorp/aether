@@ -21,7 +21,7 @@ docs/       Architecture, protocol, threat model, system status
 ## ÆTHER MIL™ Web
 
 The browser client runs the same Rust core, compiled to WebAssembly (`web/wasm`, wasm-bindgen), so its
-post-quantum handshake (with v1 fallback), envelopes, Key Drop and burner-number checks are identical to the Android app's.
+v3 handshake (the 512 suite, with protected v2 and v1 fallbacks), envelopes, Key Drop and burner-number checks are identical to the Android app's.
 Browsers can't open raw TCP connections, so the page reaches ÆTHER nodes through a local bridge
 (`web/bridge/bridge.mjs`, Node). The bridge listens on 127.0.0.1 only, accepts only allow-listed page
 origins, and dials only private-network or loopback addresses. It forwards encrypted frames and never
@@ -73,10 +73,15 @@ can dial nodes but can't accept inbound connections; it has no burner numbers of
 - **ÆTHER Mesh™ (single hop).** Peer discovery on the local network (mDNS / DNS-SD, `_aether._tcp`),
   or connect by `host:port`.
 - **ÆTHER Talk™ (text).** End-to-end encrypted 1:1 messaging over mutually authenticated,
-  forward-secret, hybrid post-quantum sessions: Noise XX with X25519 plus an ML-KEM-768 secret
-  mixed into the key schedule (`Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s`, protocol v2). Falls back
-  to classical v1 for older peers, never for a contact already seen with v2. The chat header
-  shows "post-quantum" or "classical".
+  forward-secret, hybrid post-quantum sessions. Protocol v3 (default, the ÆTHER 512 suite) is
+  `Noise_XXpsk3_25519_AESGCM_SHA512` with an ML-KEM-1024 (FIPS 203, NIST category 5) secret
+  mixed into the key schedule: AES-256-GCM transport encryption, SHA-512 hashing and
+  HKDF-SHA512 key derivation. It falls back to v2 (X25519 + ML-KEM-768, ChaChaPoly/BLAKE2s) and
+  then classical v1 for older peers, but never below the highest version a contact has already
+  completed. The chat header shows "post-quantum" or "classical"; the safety-number screen
+  (Android) and the chat-status tooltip and Diagnostics (browser) show the suite name.
+  Local storage uses vault format v2: AES-256-GCM-SIV under HKDF-SHA512-derived keys, with
+  older XChaCha20-Poly1305 vaults migrated on their next write.
 - **ÆTHER Talk™ messenger (military build).** On Android and in the browser, as `MessageKind 9`
   events checked by the Rust core (`core/src/social.rs`): groups and unit channels with admin
   roles (only admins post in a channel, change the group, pin or wipe); replies, forwards, edits,
@@ -92,8 +97,8 @@ can dial nodes but can't accept inbound connections; it has no burner numbers of
   certificate in the encrypted handshake hello; the chat header shows "certified LABEL", and
   with "require" on (Diagnostics on Android, About in the browser) uncertified peers are hung up
   on before this identity is revealed. Burner numbers never send one. See
-  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#protocol-v2-hybrid-post-quantum-v1-fallback).
-- **Safety numbers** to detect a man in the middle, with a "verified" mark per contact.
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#protocol-v3-the-512-suite-v2-and-v1-fallbacks).
+- **Safety numbers** (iterated SHA-512; numbers from older clients still verify) to detect a man in the middle, with a "verified" mark per contact.
 - **Key Drop.** In a conversation, drop your own or a teammate's identity key under a codename
   (e.g. `NIGHTJAR-27`; a catchy one is suggested). It travels end-to-end encrypted; the recipient
   pins it with one tap and reconnects from the card. A pinned contact is accepted only if the

@@ -66,6 +66,8 @@ import uniffi.aether_core.decodeDeviceCertificate
 import uniffi.aether_core.encodeHello
 import uniffi.aether_core.burnerNumber
 import uniffi.aether_core.burnerNumberMatches
+import uniffi.aether_core.downgradeRefused
+import uniffi.aether_core.nextFallbackVersion
 import uniffi.aether_core.decodeKeyDrop
 import uniffi.aether_core.encodeKeyDrop
 import uniffi.aether_core.generateBurnCode
@@ -274,19 +276,24 @@ class AetherNode(private val context: Context, private val store: Store, val pro
      * peer's key fails [expectKey] (a pinned key) or [expectNumber] (a burner number's key).
      */
     private fun dial(local: Local, host: String, port: Int, expectKey: String? = null, expectNumber: String? = null): Boolean {
-        // Post-quantum first; classical only for a peer that has never completed it with us, so a
-        // broken first attempt can't strip ML-KEM from a known post-quantum contact.
-        val first = dialOnce(local, host, port, expectKey, expectNumber, classic = false)
-        if (first != Outcome.HANDSHAKE_FAILED) return first == Outcome.DONE
-        if (expectKey != null && _contacts.value[convoKey(local.id, expectKey)]?.pq == true) {
-            _events.value = "Post-quantum handshake failed at $host:$port; classical fallback refused for this contact"
-            return false
+        // The 512 suite (v3) first, then v2 and v1 only through the core's protected fallback: never
+        // below what this contact is known to speak, so a broken first attempt can't strip protection.
+        val floor = expectKey?.let { _contacts.value[convoKey(local.id, it)]?.handshakeFloor } ?: 0
+        var version = PeerLink.LATEST_HANDSHAKE
+        while (true) {
+            val outcome = dialOnce(local, host, port, expectKey, expectNumber, version)
+            if (outcome != Outcome.HANDSHAKE_FAILED) return outcome == Outcome.DONE
+            val next = nextFallbackVersion(version.toUByte(), floor.toUByte())?.toInt()
+            if (next == null) {
+                if (floor > 0) _events.value = "Handshake v$version failed at $host:$port; fallback below v$floor refused for this contact"
+                return false
+            }
+            Log.i(TAG, "handshake v$version failed at $host:$port; retrying v$next")
+            version = next
         }
-        Log.i(TAG, "post-quantum handshake failed at $host:$port; retrying classical")
-        return dialOnce(local, host, port, expectKey, expectNumber, classic = true) == Outcome.DONE
     }
 
-    private fun dialOnce(local: Local, host: String, port: Int, expectKey: String?, expectNumber: String?, classic: Boolean): Outcome {
+    private fun dialOnce(local: Local, host: String, port: Int, expectKey: String?, expectNumber: String?, version: Int): Outcome {
         val sock = Socket()
         try {
             sock.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
@@ -296,7 +303,7 @@ class AetherNode(private val context: Context, private val store: Store, val pro
             _events.value = "Could not reach $host:$port"
             return Outcome.UNREACHABLE
         }
-        return adopt(sock, initiator = true, local = local, seenAt = "$host:$port", expectKey = expectKey, expectNumber = expectNumber, classic = classic)
+        return adopt(sock, initiator = true, local = local, seenAt = "$host:$port", expectKey = expectKey, expectNumber = expectNumber, version = version)
     }
 
     /** Dials a pinned contact at its dropped / last-seen addresses, accepting only its pinned key. */
@@ -337,9 +344,9 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         seenAt: String,
         expectKey: String? = null,
         expectNumber: String? = null,
-        classic: Boolean = false,
+        version: Int = PeerLink.LATEST_HANDSHAKE,
     ): Outcome {
-        val knownPq = { k: ByteArray -> _contacts.value[convoKey(local.id, k.toHex())]?.pq == true }
+        val floorOf = { k: ByteArray -> _contacts.value[convoKey(local.id, k.toHex())]?.handshakeFloor ?: 0 }
         val expected: ((ByteArray) -> Boolean)? = when {
             expectKey != null -> { k -> k.toHex() == expectKey }
             expectNumber != null -> { k -> burnerNumberMatches(expectNumber, k) }
@@ -350,14 +357,14 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         val requireCert = cfg.require && local.id == null
         val hello = encodeHello(local.displayName, if (local.id == null && cfg.mine.isNotEmpty()) cfg.mine.hexToBytes() else null)
         var certRefusal: PeerCertificate? = null
-        // Checked after message 2: a classical dial also hangs up on a contact known to speak
-        // post-quantum, and a dial that requires certificates hangs up on an uncertified peer.
+        // Checked after message 2: a fallback dial also hangs up on a contact known to speak a newer
+        // handshake, and a dial that requires certificates hangs up on an uncertified peer.
         val accept: (ByteArray, uniffi.aether_core.Hello) -> Boolean = { k, h ->
-            (expected?.invoke(k) ?: true) && !(classic && knownPq(k)) &&
+            (expected?.invoke(k) ?: true) && !downgradeRefused(version.toUByte(), floorOf(k).toUByte()) &&
                 (!requireCert || checkCert(h, k).also { if (it.status != PeerCertStatus.VALID) certRefusal = it }.status == PeerCertStatus.VALID)
         }
         val link = try {
-            PeerLink.establish(sock, local.identity, hello, initiator, accept, classic)
+            PeerLink.establish(sock, local.identity, hello, initiator, accept, version)
         } catch (e: RemoteRejectedException) {
             runCatching { sock.close() }
             _events.value = if (certRefusal != null) {
@@ -388,9 +395,9 @@ class AetherNode(private val context: Context, private val store: Store, val pro
             _events.value = "Number mismatch at $seenAt: the peer doesn't hold ${formatNumber(expectNumber)}"
             return Outcome.REFUSED
         }
-        if (!link.postQuantum && knownPq(link.remoteKey)) {
+        if (downgradeRefused(link.version.toUByte(), floorOf(link.remoteKey).toUByte())) {
             link.close()
-            _events.value = "Refused a classical session at $seenAt: this contact speaks post-quantum"
+            _events.value = "Refused a v${link.version} session at $seenAt: this contact speaks handshake v${floorOf(link.remoteKey)}"
             return Outcome.REFUSED
         }
         val peerCert = checkCert(link.peerHello, link.remoteKey)
@@ -404,9 +411,9 @@ class AetherNode(private val context: Context, private val store: Store, val pro
         lastSeen[convo] = seenAt
         links.put(convo, Live(link, local))?.link?.close()
         val known = _contacts.value[convo]
-        if (known == null || known.name != link.peerName || (link.postQuantum && !known.pq)) {
-            val c = known?.copy(name = link.peerName, pq = known.pq || link.postQuantum)
-                ?: Contact(key, link.peerName, verified = false, via = local.id, pq = link.postQuantum)
+        if (known == null || known.name != link.peerName || (link.postQuantum && !known.pq) || link.version > known.handshakeVersion) {
+            val c = known?.copy(name = link.peerName, pq = known.pq || link.postQuantum, handshakeVersion = maxOf(known.handshakeVersion, link.version))
+                ?: Contact(key, link.peerName, verified = false, via = local.id, pq = link.postQuantum, handshakeVersion = link.version)
             persist(c)
             _contacts.update { it + (convo to c) }
         }
@@ -578,6 +585,9 @@ class AetherNode(private val context: Context, private val store: Store, val pro
     fun isLocalKey(keyHex: String) = keyHex == main.keyHex || locals.values.any { it.keyHex == keyHex }
 
     fun safetyNumber(convo: String): String? = links[convo]?.let { it.link.session.safetyNumber(it.local.identity) }
+
+    /** Cipher suite of the live session with [convo], for the verification screen. */
+    fun sessionSuite(convo: String): String? = links[convo]?.link?.suite
 
     fun markVerified(convo: String) {
         val c = _contacts.value[convo] ?: return

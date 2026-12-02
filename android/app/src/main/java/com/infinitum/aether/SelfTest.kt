@@ -36,7 +36,8 @@ object SelfTest {
             require(n1 == "bob" && n2 == "alice") { "payload mismatch" }
             aliceSession = i.finish(); bobSession = r.finish()
             require(aliceSession!!.postQuantum() && bobSession!!.postQuantum()) { "not post-quantum" }
-            "3 messages, names exchanged, X25519 + ML-KEM-768 (v${aliceSession!!.protocolVersion()})"
+            require(aliceSession!!.protocolVersion().toInt() == 3) { "not the 512 suite" }
+            "3 messages, names exchanged, ${aliceSession!!.suite()} (v${aliceSession!!.protocolVersion()})"
         }
         check("Mutual authentication") {
             require(aliceSession!!.remotePublicKey().contentEquals(bob.publicKey()))

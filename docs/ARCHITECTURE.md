@@ -37,23 +37,29 @@ later) is a thin shell that moves opaque byte buffers between transports, the UI
 | ÆTHER Mesh™ | Authenticated peer-to-peer and multi-hop field networking | **Partial**: authenticated single-hop over Wi-Fi/LAN with mDNS discovery. Multi-hop relay not yet |
 | ÆTHER Node™ | Portable relays and ruggedized network appliances | Not started (the Rust core is designed to run on nodes) |
 | ÆTHER Mail™ | Internal encrypted email on organization domains | Not started |
-| ÆTHER Vault™ | Encrypted local storage and digital identity | **Built**: XChaCha20-Poly1305 vault, hardware-wrapped key, device identity |
+| ÆTHER Vault™ | Encrypted local storage and digital identity | **Built**: AES-256-GCM-SIV vault (HKDF-SHA512 keys; legacy XChaCha20-Poly1305 vaults migrate on write), hardware-wrapped key, device identity |
 | ÆTHER Command™ | Central device administration and communications management | Not started |
 | ÆTHER Cloud™ | Sync via Cumulus://Cloud MIL™ in government regions or air-gapped | Not started |
 
-## Protocol (v2, hybrid post-quantum; v1 fallback)
+## Protocol (v3, the 512 suite; v2 and v1 fallbacks)
 
 | Layer | Choice | Why |
 |---|---|---|
 | Identity | X25519 static key per device | Same key authenticates Noise sessions |
-| Session (v2, default) | `Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s`, prologue `AETHER/2`, plus ML-KEM-768 (FIPS 203) | Everything v1 gives, and transport keys also depend on an ML-KEM secret: recorded traffic stays safe unless X25519 *and* ML-KEM-768 are both broken |
+| Session (v3, default) | `Noise_XXpsk3_25519_AESGCM_SHA512`, prologue `AETHER/3`, plus ML-KEM-1024 (FIPS 203, NIST category 5) as `psk3` | AES-256-GCM transport encryption; SHA-512 transcript hashing and HKDF-SHA512 (HMAC-SHA512) key derivation; transport keys depend on both the X25519 exchanges and an ML-KEM-1024 secret, so recorded traffic stays safe unless X25519 *and* ML-KEM-1024 are both broken |
+| Session (v2, fallback) | `Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s`, prologue `AETHER/2`, plus ML-KEM-768 | For peers that predate v3 |
 | Session (v1, fallback) | `Noise_XX_25519_ChaChaPoly_BLAKE2s`, prologue `AETHER/1` | For peers that predate v2 |
 | Device certificates | Ed25519 CA signs `serial ‖ device key ‖ profile ‖ validity ‖ label` (`core/src/devicecert.rs`, `aether-ca` CLI) | Organization-issued trust in device keys; cfssl-style profiles (node 1 y, relay 1 y, operator 90 d) and serials for revocation |
 | Framing | `len:u16be ‖ bytes` | Matches Noise's 65 535-byte message limit |
 | Envelope | `version:u8 ‖ kind:u8 ‖ sent_at_ms:u64be ‖ utf8 body` | Versioned; kinds Text / Receipt / Ping / KeyDrop / Burn |
 | Burner numbers | One X25519 identity per number; number = 10 digits from `SHA-256("AETHER-NUMBER-v1" ‖ key)` | Self-authenticating; the dialer checks the responder's key after message 2 and hangs up before revealing itself. See [BURNER_NUMBERS.md](BURNER_NUMBERS.md) |
 | Key Drop | body `AETHER-DROP/1 ⏎ codename ⏎ name ⏎ key hex ⏎ addr,addr` | Validated in Rust (`core/src/keydrop.rs`); sent only inside a session, so it inherits the session's confidentiality and authenticity |
-| Verification | 60-digit safety number from both keys (iterated SHA-256) | Out-of-band MITM detection |
+| Verification | 60-digit safety number from both keys (iterated SHA-512, domain `AETHER-SAFETY-NUMBER-v2/SHA-512`); `safety_number_matches` / `fingerprint_matches` also accept the older iterated-SHA-256 values | Out-of-band MITM detection. A peer still on an older client shows the v1 number; the two only match when both run the same version |
+
+Handshake v3: `→ e (+ML-KEM-1024 encapsulation key, 1568 bytes, fresh per session)`,
+`← e, ee, s, es (+ML-KEM-1024 ciphertext, 1568 bytes, display name)`, `→ s, se, psk (+display name)`.
+It is v2 with every primitive raised; all primitives come from audited crates (`snow` with its
+AES-GCM and SHA-512 resolvers, `ml-kem` `MlKem1024`), nothing is hand-rolled.
 
 Handshake v2: `→ e (+ML-KEM-768 encapsulation key, fresh per session)`,
 `← e, ee, s, es (+ML-KEM ciphertext, display name)`, `→ s, se, psk (+display name)`, where the
@@ -63,11 +69,16 @@ Handshake v1 is the same without the ML-KEM payloads and the psk.
 Display names are sent only after the peer's static key is authenticated and encrypted.
 
 **Version negotiation and downgrade protection.** A responder reads the version from the length of
-message 1 (32 bytes = v1, 1232 = v2) and answers in kind. A dialer tries v2 first and retries with
-v1 only if the v2 handshake fails. Once a contact has completed v2, clients remember it
-(`pq` on the contact) and refuse v1 with that key in either direction: a dialer hangs up after
-message 2, before revealing itself; a responder drops the finished session. The distinct protocol
-name and prologue stop a v1 transcript from being accepted as v2.
+message 1 (32 bytes = v1, 1232 = v2, 1616 = v3) and answers in kind; `Handshake::responder_min`
+refuses any dialer below a floor before answering. A dialer tries v3 first and walks down only
+through `next_fallback_version(failed, peer_floor)`, which never returns a version below the
+highest one that contact has completed with us. Clients remember that version on the contact
+(Android `handshakeVersion`, web `v`; a legacy `pq` flag counts as v2) and `downgrade_refused`
+rejects a lower session with that key in either direction: a dialer hangs up after message 2,
+before revealing itself; a responder drops the finished session. A v3 node and a v2-only node
+therefore meet at v2 only when the v3 node has never completed v3 with that key. The distinct
+protocol names, prologues and message-1 lengths stop a transcript of one version from being
+accepted as another; a v3 message 1 cut to v2 length fails authentication.
 
 **Device certificates.** `aether-ca init --key ca.key` creates an organization CA (keep the key
 offline); `aether-ca sign --key ca.key --device <key hex> --label NAME [--profile node|relay|operator]
@@ -94,9 +105,20 @@ Revocation is checked by `aether-ca verify --online`, not yet by devices during 
 
 ## Storage (ÆTHER Vault™)
 
-`Vault` is an append-only file: `MAGIC ‖ vault_id ‖ key-check ‖ records`. Each record is
-XChaCha20-Poly1305 sealed with AAD `vault_id ‖ index`, so records can't be moved between
-vaults or reordered. A torn final write is truncated on open; any other corruption is an error.
+`Vault` is an append-only file: `MAGIC ‖ vault_id ‖ key-check ‖ records`, each record sealed
+with AAD `vault_id ‖ index`, so records can't be moved between vaults or reordered. A torn final
+write is truncated on open; any other corruption is an error.
+
+- Format v2 (`AETHERV2`, all new vaults): AES-256-GCM-SIV with 96-bit random nonces, under a
+  record key derived as HKDF-SHA512(salt = vault_id, ikm = vault key, info =
+  `AETHER-VAULT-v2 AES-256-GCM-SIV record key`). GCM-SIV stays safe even if a nonce repeats.
+- Format v1 (`AETHERV1`, legacy): XChaCha20-Poly1305 under the raw key. It still opens and
+  reads; the first write (or `Vault::migrate`) re-seals every record as v2 into a temporary file
+  and atomically renames it over the old one.
+
+Known-answer tests pin RFC 8452 (AES-256-GCM-SIV), RFC 4231 (HMAC-SHA512 via HKDF-Extract),
+FIPS 180-4 (SHA-512), a deterministic ML-KEM-1024 vector, the vault key schedule and the
+fingerprint outputs.
 
 The vault key is 32 random bytes, wrapped by a non-exportable Android Keystore AES-256-GCM key
 and stored in `noBackupFilesDir`. Two vaults exist: `identity.vault` and `messages.vault`.

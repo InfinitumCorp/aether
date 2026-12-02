@@ -26,7 +26,12 @@ data class Contact(
     val via: String? = null,
     /** True once this contact has completed the post-quantum handshake; classical fallback is then refused. */
     val pq: Boolean = false,
-)
+    /** Highest handshake version this contact has completed with us (0 = unknown); never dialed or accepted below. */
+    val handshakeVersion: Int = 0,
+) {
+    /** Lowest handshake version still acceptable for this contact (legacy `pq` means v2). */
+    val handshakeFloor: Int get() = maxOf(handshakeVersion, if (pq) 2 else 0)
+}
 
 data class StoredMessage(
     val peerKeyHex: String,
@@ -109,7 +114,7 @@ fun isGroupConvo(convo: String) = convo.startsWith("g:")
 object EventLog {
     fun contactJson(c: Contact): JSONObject =
         JSONObject().put("t", "contact").put("k", c.keyHex).put("n", c.name).put("v", c.verified)
-            .put("p", c.pinned).put("c", c.codename ?: "").put("a", JSONArray(c.addresses)).put("q", c.pq)
+            .put("p", c.pinned).put("c", c.codename ?: "").put("a", JSONArray(c.addresses)).put("q", c.pq).put("hv", c.handshakeVersion)
 
     fun messageJson(m: StoredMessage): JSONObject {
         val o = JSONObject().put("t", "msg").put("k", m.peerKeyHex).put("o", m.outgoing).put("ts", m.sentAtMs)
@@ -182,6 +187,7 @@ object EventLog {
                     if (a == null) emptyList() else List(a.length()) { a.getString(it) },
                     via,
                     o.optBoolean("q"),
+                    o.optInt("hv", 0),
                 )
                 contacts[c.convo] = c
             }

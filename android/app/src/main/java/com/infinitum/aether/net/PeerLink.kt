@@ -30,8 +30,14 @@ class PeerLink private constructor(
 
     val remoteKey: ByteArray = session.remotePublicKey()
 
-    /** True when the session keys also depend on an ML-KEM-768 secret (protocol v2). */
+    /** True when the session keys also depend on an ML-KEM secret (v2: ML-KEM-768, v3: ML-KEM-1024). */
     val postQuantum: Boolean = session.postQuantum()
+
+    /** Handshake version in use: 3 (512 suite), 2 (hybrid ML-KEM-768) or 1 (classical). */
+    val version: Int = session.protocolVersion().toInt()
+
+    /** Cipher suite name, e.g. `Noise_XXpsk3_25519_AESGCM_SHA512 + ML-KEM-1024`. */
+    val suite: String = session.suite()
 
     fun send(message: ChatMessage) {
         val frame = session.encrypt(message)
@@ -51,9 +57,12 @@ class PeerLink private constructor(
     companion object {
         private const val HANDSHAKE_TIMEOUT_MS = 10_000
 
+        /** Newest handshake the core speaks (v3: X25519 + ML-KEM-1024, AES-256-GCM, SHA-512). */
+        const val LATEST_HANDSHAKE = 3
+
         /**
          * Runs the handshake as initiator (we dialed) or responder (we accepted). A dialer uses the
-         * hybrid post-quantum handshake (v2) unless [classic]; a responder answers either version.
+         * 512 suite (v3) unless a fallback [version] is given; a responder answers any version.
          *
          * [hello] is our encoded hello (core `encodeHello`). [acceptRemote] (initiator only) sees the
          * responder's authenticated key and hello after message 2; if it refuses, the dialer hangs
@@ -65,7 +74,7 @@ class PeerLink private constructor(
             hello: ByteArray,
             initiator: Boolean,
             acceptRemote: ((ByteArray, Hello) -> Boolean)? = null,
-            classic: Boolean = false,
+            version: Int = LATEST_HANDSHAKE,
         ): PeerLink {
             socket.tcpNoDelay = true
             socket.soTimeout = HANDSHAKE_TIMEOUT_MS
@@ -73,8 +82,8 @@ class PeerLink private constructor(
             val output = DataOutputStream(socket.getOutputStream().buffered())
             val hs = when {
                 !initiator -> Handshake.responder(identity)
-                classic -> Handshake.initiatorClassic(identity)
-                else -> Handshake.initiator(identity)
+                version == LATEST_HANDSHAKE -> Handshake.initiator(identity)
+                else -> Handshake.initiatorVersion(identity, version.toUByte())
             }
             try {
                 val peerHello: Hello

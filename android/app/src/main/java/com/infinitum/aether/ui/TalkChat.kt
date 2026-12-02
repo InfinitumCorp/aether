@@ -753,6 +753,7 @@ private fun GroupInfoDialog(node: AetherNode, convo: String, onDismiss: () -> Un
 private fun SafetyDialog(node: AetherNode, convo: String, onDismiss: () -> Unit) {
     val contact = node.contacts.collectAsState().value[convo]
     val sn = remember { node.safetyNumber(convo) }
+    val suite = remember { node.sessionSuite(convo) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Paper,
@@ -775,6 +776,10 @@ private fun SafetyDialog(node: AetherNode, convo: String, onDismiss: () -> Unit)
                             color = Ink,
                             modifier = Modifier.testTag("safety_number"),
                         )
+                    }
+                    if (suite != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(suite, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), color = Body, modifier = Modifier.testTag("session_suite"))
                     }
                 }
             }
