@@ -52,6 +52,17 @@ wasm-bindgen --target web --out-dir ../app/pkg --no-typescript target/wasm32-unk
 - Deploy: `npx wrangler pages deploy web/app --project-name aether-mil --branch main`. Pushes to `main` that touch `web/app` deploy automatically through `.github/workflows/deploy-web.yml` once the repo has the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets.
 - Reach a phone over USB without the LAN: `adb forward tcp:7341 tcp:7337`, then connect to `127.0.0.1:7341`.
 
+- HRVST usage collection (app id `aether`): built in and always on, with no opt-in and no product-level off switch.
+  `web/app/hrvst-usage.js` is the official HRVST collector, copied unchanged from HRVST
+  `src/collector/hrvst-usage.js`. `web/app/usage.js` hooks it into the page. It sends action names only
+  (`app.open`, `view.*`, `connect`, `chat.open`, `msg.send`/`msg.edit` with `kind`, `group.*`, `key.*`,
+  `keycard.*`, `chat.wipe`, `identity.create`/`identity.wipe`) with a few booleans. It never sends message text, call signs,
+  keys, addresses, burner numbers, precedence or coordinates, and it never packages or sells anything.
+  Collection stays idle until both of these exist: (1) an HRVST endpoint in `<meta name="hrvst-usage-endpoint">` in
+  `web/app/index.html` (https, ending in `/v1/usage`; it ships empty because there is no production
+  HRVST host yet; when it is set, add that origin to `connect-src` in `_headers` and `vercel.json`), and (2) a
+  Cumulus ID token from `window.CumulusID.token()`, which the web client does not have yet. Test: `node web/test/usage.test.mjs`.
+
 Limits: the browser identity is kept in the browser's local storage, not a hardware keystore; the browser
 can dial nodes but can't accept inbound connections; it has no burner numbers of its own.
 

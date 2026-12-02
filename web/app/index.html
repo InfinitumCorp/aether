@@ -6,6 +6,8 @@
   <title>ÆTHER MIL Web</title>
   <meta name="description" content="ÆTHER MIL browser client: end-to-end encrypted field messaging using the ÆTHER security core compiled to WebAssembly.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
+  <!-- HRVST usage endpoint (https, ending in /v1/usage). Empty: collection stays idle. See usage.js. -->
+  <meta name="hrvst-usage-endpoint" content="">
   <link rel="stylesheet" href="app-shell.css">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -200,6 +202,7 @@
 
   <div id="alert" class="alert" role="alert" hidden></div>
 
+  <script src="hrvst-usage.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

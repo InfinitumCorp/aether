@@ -3,6 +3,7 @@
 import init, * as core from './pkg/aether_web.js';
 import { KIND, TIMERS, PREC, REACTIONS, createTalk, fileKey, getFile, wipeFiles, isGroup, rid } from './talk.js';
 import { createVoice } from './voice.js';
+import { usage, cumulusToken } from './usage.js';
 
 const $ = (id) => document.getElementById(id);
 const enc = new TextEncoder();
@@ -52,6 +53,7 @@ function show(v) {
   if (v === 'home') renderHome();
   if (v === 'about') { renderDiag(); renderCerts(); }
   if (v === 'connect') $('c-bridge').value = bridgeUrl();
+  usage.track('view.' + v);
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', (e) => {
@@ -258,6 +260,7 @@ let rendered = '';    // signature of what the chat shows, so the ticker only re
 
 function openChat(k) {
   current = k;
+  usage.track('chat.open', { group: !!talk.groupOf(k) });
   replyTo = editing = null;
   $('chat-verify-box').hidden = true;
   $('chat-search').value = '';
@@ -540,6 +543,7 @@ $('f-send').addEventListener('submit', (e) => {
   try {
     if (editing) talk.edit(c, editing, text);
     else talk.sendText(c, text, { replyTo, precedence: $('send-prec').value });
+    usage.track(editing ? 'msg.edit' : 'msg.send', { kind: 'text', reply: !!replyTo });
     $('send-text').value = '';
     replyTo = editing = null;
     $('send-prec').value = 'R';
@@ -560,7 +564,8 @@ $('send-file').addEventListener('change', async () => {
   try {
     await talk.sendFile(c, f, { caption: $('send-text').value.trim(), precedence: $('send-prec').value });
     $('send-text').value = '';
-  } catch (err) { alert(err.message); }
+    usage.track('msg.send', { kind: 'file', ok: true });
+  } catch (err) { usage.track('msg.send', { kind: 'file', ok: false }); alert(err.message); }
   if (current === c) renderChat();
 });
 for (const [v, label] of TIMERS) $('chat-timer').append(new Option('⏱ ' + label, String(v)));
@@ -568,7 +573,7 @@ $('chat-timer').addEventListener('change', () => act(() => talk.setTimer(current
 $('chat-find').addEventListener('click', () => { const s = $('chat-search'); s.hidden = !s.hidden; s.value = ''; if (!s.hidden) s.focus(); renderChat(false); });
 $('chat-search').addEventListener('input', () => renderChat(false));
 $('chat-wipe').addEventListener('click', () => {
-  if (confirm(`Wipe “${title(current)}” on every device in it? Messages, files and pins are erased and cannot be recovered.`)) act(() => talk.wipeForEveryone(current));
+  if (confirm(`Wipe “${title(current)}” on every device in it? Messages, files and pins are erased and cannot be recovered.`)) { usage.track('chat.wipe'); act(() => talk.wipeForEveryone(current)); }
 });
 
 // ---- groups and unit channels ----------------------------------------------------------------
@@ -612,14 +617,15 @@ $('grp-save').addEventListener('click', () => {
   const members = rows.filter((r) => r.querySelector('.m').checked).map((r) => r.dataset.key);
   const admins = rows.filter((r) => r.querySelector('.m').checked && r.querySelector('.a').checked).map((r) => r.dataset.key);
   try {
-    if (groupEdit) talk.updateGroup(groupEdit, { name, members, admins, channel: $('grp-channel').checked });
-    else { const c = talk.createGroup(name, members, $('grp-channel').checked); $('dlg-group').close(); openChat(c); return; }
+    if (groupEdit) { talk.updateGroup(groupEdit, { name, members, admins, channel: $('grp-channel').checked }); usage.track('group.update'); }
+    else { const c = talk.createGroup(name, members, $('grp-channel').checked); usage.track('group.create', { channel: $('grp-channel').checked }); $('dlg-group').close(); openChat(c); return; }
     $('dlg-group').close();
   } catch (e) { alert(e.message); }
 });
 $('grp-leave').addEventListener('click', () => {
   if (!confirm('Leave this group? You stop receiving its messages.')) return;
   talk.leaveGroup(groupEdit);
+  usage.track('group.leave');
   $('dlg-group').close();
 });
 
@@ -638,12 +644,14 @@ $('chat-verify').addEventListener('click', () => {
   const box = $('chat-verify-box');
   if (!l) { alert('Connect first to compute the safety number.'); return; }
   $('chat-safety').textContent = l.session.safetyNumber(me.identity);
+  usage.track('key.safety_number');
   box.hidden = !box.hidden;
 });
-$('chat-mark').addEventListener('click', () => { contacts[current].verified = true; saveContacts(); $('chat-verify-box').hidden = true; renderChat(); });
+$('chat-mark').addEventListener('click', () => { contacts[current].verified = true; saveContacts(); usage.track('key.verified'); $('chat-verify-box').hidden = true; renderChat(); });
 $('chat-reconnect').addEventListener('click', async () => {
   const c = contacts[current];
-  try { await dial(c.addr, { expectKey: current, expectNumber: c.number }); } catch (e) { alert(e.message); }
+  try { await dial(c.addr, { expectKey: current, expectNumber: c.number }); usage.track('chat.reconnect', { ok: true }); }
+  catch (e) { usage.track('chat.reconnect', { ok: false }); alert(e.message); }
 });
 
 // ---- key card (QR) ---------------------------------------------------------------------------
@@ -660,6 +668,7 @@ $('key-card').addEventListener('click', () => {
   $('card-fp').textContent = me.identity.fingerprint();
   $('card-paste').value = '';
   $('card-status').textContent = '';
+  usage.track('keycard.open');
   $('dlg-card').showModal();
 });
 $('card-copy').addEventListener('click', () => navigator.clipboard.writeText(myCard()).then(() => { $('card-status').textContent = 'Copied.'; }));
@@ -674,8 +683,8 @@ $('card-pin').addEventListener('click', async () => {
   saveContacts();
   if (!contacts[key].addr) { st.textContent = `Pinned ${d.codename}. No address on the card: connect from their phone, or use Connect + with the address.`; renderHome(); return; }
   st.textContent = `Pinned ${d.codename}. Connecting…`;
-  try { await dial(contacts[key].addr, { expectKey: key }); $('dlg-card').close(); openChat(key); }
-  catch (e) { st.className = 'status err'; st.textContent = `Pinned ${d.codename}, but could not connect: ${e.message}`; }
+  try { await dial(contacts[key].addr, { expectKey: key }); usage.track('keycard.pin', { ok: true }); $('dlg-card').close(); openChat(key); }
+  catch (e) { usage.track('keycard.pin', { ok: false }); st.className = 'status err'; st.textContent = `Pinned ${d.codename}, but could not connect: ${e.message}`; }
 });
 
 $('chat-drop').addEventListener('click', () => { $('drop-code').value = core.suggestCodename(); $('dlg-drop').showModal(); });
@@ -685,6 +694,7 @@ $('dlg-drop').addEventListener('close', () => {
   try {
     const body = core.encodeKeyDrop($('drop-code').value.trim(), me.name, me.identity.publicKey(), '');
     send(current, KIND.DROP, body);
+    usage.track('msg.send', { kind: 'drop' });
   } catch (e) { alert(e.message); }
 });
 
@@ -701,9 +711,11 @@ $('f-connect').addEventListener('submit', async (e) => {
   st.textContent = 'Connecting…';
   try {
     const k = await dial(addr, { expectNumber: number });
+    usage.track('connect', { ok: true, burner: !!number });
     st.textContent = '';
     openChat(k);
   } catch (err) {
+    usage.track('connect', { ok: false, burner: !!number });
     st.className = 'status err';
     st.textContent = err.message;
   }
@@ -831,6 +843,7 @@ function renderDiag() {
 }
 $('wipe').addEventListener('click', () => {
   if (!confirm('Wipe this browser identity and every message stored here?')) return;
+  usage.track('identity.wipe');
   links.forEach((l) => l.fs.close());
   store.wipe();
   wipeFiles().finally(() => location.reload());
@@ -844,10 +857,14 @@ $('f-enroll').addEventListener('submit', (e) => {
   const identity = core.Identity.generate();
   store.set('aether.id', { s: hex(identity.exportSecret()), n: name });
   me = { identity, name };
+  usage.track('identity.create');
   show('home');
 });
 
 await init();
+// HRVST usage: built in, always on, idle until an endpoint and a Cumulus ID token exist (usage.js).
+if (cumulusToken()) usage.enable().catch(() => {});
+usage.track('app.open', { platform: 'web' });
 $('core-ver').textContent = 'core ' + core.coreVersion();
 const saved = store.get('aether.id', null);
 if (saved) {
