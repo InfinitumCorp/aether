@@ -35,7 +35,7 @@ mod hello;
 mod identity;
 mod keydrop;
 mod nav;
-mod outbox;
+pub mod outbox;
 mod revocation;
 mod session;
 mod social;
@@ -68,6 +68,7 @@ pub use devicecert::{
     MAX_CERT_LABEL_BYTES,
 };
 pub use envelope::{ChatMessage, MessageKind, MAX_BODY_BYTES};
+pub use outbox::{Outbox, OutboxItem, DEFAULT_TTL_MS, MAX_QUEUED};
 pub use error::AetherError;
 pub use fingerprint::{fingerprint, fingerprint_matches, fingerprint_v1, safety_number, safety_number_matches, safety_number_v1};
 pub use geo::{describe_endpoint, geo_routing_enabled, set_geo_routing};
