@@ -9,7 +9,7 @@ merges and deploys.
 
 | Area | State |
 |---|---|
-| `core/` security core | Builds; 153 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` |
+| `core/` security core | Builds; 160 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` (re-run 3 Dec 2026, 09:56 MSK) |
 | Archive inspection (`core/src/tak.rs`) | Uses `zip` 9.x (was pinned to 2.3.0). Clears the Dependabot zip advisories once this branch is merged to `main` |
 | Certificate registry (`supabase/migrations`) | RLS on every table, service role only. Database suite: 28 tests pass on embedded PostgreSQL (`npm run test:local`); CI runs the same suite on PostgreSQL 17 |
 | Key directory (`aether.key_bundles`) | Public key bundles only; publish, idempotent re-publish, fingerprint cannot be re-pointed, revoke, client roles denied. Tested |
@@ -47,7 +47,8 @@ container. Jobs run on `ubuntu-latest` unless the repo sets `CI_RUNNER`. No sche
   edit the file can rebuild it. Android eidetic and Field still call the unkeyed chain (Android change).
 - `aether-ca verify --snapshot <file>`: offline check against a CA-signed revocation snapshot. Fails closed.
 - `core/Cargo.toml`: `zip` 2.3.0 pinned → 9.x. `tak.rs` tests use `SimpleFileOptions` and `FileOptionsExt`.
-- `.github/workflows/auto-deploy.yml`: scheduled deploys removed (William approves every deploy).
+- `.github/workflows/auto-deploy.yml`: scheduled deploys removed (William approves every deploy); both jobs
+  use `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` like the test workflows.
 
 ## 512-bit encryption (`aether-enc-v2` and the message stack)
 
@@ -98,4 +99,8 @@ Still open, and needs William or a machine this build cannot reach:
 ## Session note (3 Dec 2026, 09:50 MSK)
 
 - Added `core/src/classical.rs`: X448-only and X25519 key agreement fallbacks. 7 tests pass; `cargo clippy --all-targets -D warnings` passes.
-- `supabase/tests` database suite could not run locally: embedded PostgreSQL cannot bind 127.0.0.1 in this sandbox. CI (`test-supabase.yml`) is the check of record; not yet confirmed green on this commit.
+- `supabase/tests` database suite runs locally again: 28 of 28 pass on embedded PostgreSQL (3 Dec 2026, 09:56 MSK).
+  The earlier "cannot bind 127.0.0.1" note is resolved. CI (`test-supabase.yml`) is still the check of record for the PR.
+- Re-checked the `unwrap`/`expect` calls in non-test core code: each one follows a length or range check or a
+  validated input (`nav.rs` MGRS parsing, `ratchet.rs`, `msg.rs`, `mail.rs`, `hybrid.rs`). No panic is reachable
+  from attacker-controlled bytes that a length check has not already covered.

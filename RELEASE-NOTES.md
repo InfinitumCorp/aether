@@ -26,7 +26,7 @@ William approves merges and deploys. Details and the ship checklist: [docs/PROGR
 - Windows: the database test runner retries the temp-directory delete.
 
 ### Verified
-- `cargo test` (core): 153 unit tests and 6 `aether-ca` tests pass.
+- `cargo test` (core): 160 unit tests and 6 `aether-ca` tests pass (1 ignored).
 - `cargo clippy --all-targets -D warnings`: clean with and without `--features registry`.
 - `npm run test:local` (supabase/tests): 28 of 28 database tests pass on embedded PostgreSQL.
 
@@ -35,5 +35,6 @@ William approves merges and deploys. Details and the ship checklist: [docs/PROGR
 - Android and web clients still use the v1 vault and the existing session protocol.
 - Recipient authentication for the relay and key directory waits for the Cumulus ID contract.
 - Devices do not check certificate revocation during the handshake.
-- X25519 fallback for devices without X448 is not built (ML-KEM-1024 is available in the core).
+- X448-only and X25519 key agreement fallbacks exist in the core (`core/src/classical.rs`, tested) but are not yet
+  wired into `aether-msg-v2`. Wiring needs a negotiated suite field, which old clients will refuse (awaiting approval).
 - Nothing here has had an independent cryptographic review or FIPS validation.
