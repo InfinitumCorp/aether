@@ -40,6 +40,10 @@ container. Runs on `ubuntu-latest` unless the repo sets `CI_RUNNER`. No schedule
   as Supabase does. Before this, every write through the service role was refused by RLS.
 - Added `supabase/tests/run-local.mjs` (`npm run test:local`) and `test-supabase.yml`.
 - `aether-ca`: `revoke-device` and `retire-ca` commands.
+- `core/src/audit.rs`: new keyed chain `audit_append_keyed` / `audit_verify_keyed`. Each link is HMAC-SHA256
+  under a key of at least 32 bytes that lives in the vault. The plain `audit_append` chain is unkeyed: anyone who can
+  edit the file can rebuild it. Android eidetic and Field still call the unkeyed chain; switching them is an Android change,
+  so it is not done here. HMAC checked against RFC 4231 case 1. 5 new tests.
 - `aether-ca verify --snapshot <file>`: offline check against a CA-signed revocation snapshot. Fails closed:
   only `not revoked` passes; malformed, untrusted, badly signed or expired snapshots refuse the device. 1 new test.
 - `tools/registry-mock.py`: `aether_revoke_device` and `aether_retire_ca`.

@@ -39,7 +39,7 @@ mod session;
 mod tak;
 mod vault;
 
-pub use audit::{audit_append, audit_verify, AuditEntry};
+pub use audit::{audit_append, audit_append_keyed, audit_verify, audit_verify_keyed, AuditEntry};
 pub use eidetic::{
     eidetic_authorize, eidetic_check_enrollment, eidetic_decide, eidetic_match, eidetic_open_review, EideticDataset,
     EideticPurpose, EideticRole, EnrolledTemplate, MatchCandidate, MatchResult, PolicyDecision, Review, ReviewOutcome,
