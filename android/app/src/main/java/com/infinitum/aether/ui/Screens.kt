@@ -33,6 +33,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import uniffi.aether_core.PeerCertStatus
 import androidx.compose.ui.text.AnnotatedString
@@ -98,7 +101,7 @@ private const val APP = "ÆTHER Mobile MIL™"
 private const val TAGLINE = "SECURE VOICE, TEXT & DATA · HARDENED COMMUNICATIONS · FIELD MESH"
 internal const val GUTTER = 24
 
-private sealed interface Screen {
+internal sealed interface Screen {
     data object Home : Screen
     data class Chat(val convo: String) : Screen
     data object Numbers : Screen
@@ -108,8 +111,11 @@ private sealed interface Screen {
     data object Eidetic : Screen
 }
 
-/** Top-level destinations in the Fabric-style nav row, in order. */
-private val Tabs: List<Pair<String, Screen>> = listOf(
+/**
+ * Top-level destinations, in order, shown in the bottom bar. Every existing ÆTHER area stays
+ * reachable from here; Chat and the other sub-screens are opened from inside these areas.
+ */
+internal val Tabs: List<Pair<String, Screen>> = listOf(
     "Talk" to Screen.Home,
     "Maps" to Screen.Maps,
     "Field" to Screen.Field,
@@ -119,29 +125,40 @@ private val Tabs: List<Pair<String, Screen>> = listOf(
 )
 
 /**
- * FabriC++ navigation row: accent text buttons, the current one underlined in ink.
- * Scrolls sideways on narrow phones.
+ * FabriC++-style bottom navigation: a hairline above a white bar with square status marks.
+ * The current destination is ink and underlined; the others are accent, as in the FabriC++ tabs.
  */
 @Composable
-private fun FabricNav(current: Screen, onOpen: (Screen) -> Unit) {
-    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+internal fun FabricBottomBar(current: Screen, onOpen: (Screen) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Hairline()
+        NavigationBar(containerColor = Paper, tonalElevation = 0.dp) {
             for ((label, dest) in Tabs) {
                 val on = current == dest
-                TextButton(onClick = { onOpen(dest) }, modifier = Modifier.testTag("tab_${label.lowercase()}")) {
-                    Text(
-                        label,
-                        color = if (on) Ink else Accent,
-                        style = MaterialTheme.typography.labelLarge,
-                        textDecoration = if (on) TextDecoration.Underline else null,
-                    )
-                }
+                NavigationBarItem(
+                    selected = on,
+                    onClick = { onOpen(dest) },
+                    icon = { StatusMark(online = on) },
+                    label = {
+                        Text(
+                            label,
+                            color = if (on) Ink else Accent,
+                            style = MaterialTheme.typography.labelMedium,
+                            textDecoration = if (on) TextDecoration.Underline else null,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Ink,
+                        unselectedIconColor = Body,
+                        indicatorColor = Paper,
+                    ),
+                    alwaysShowLabel = true,
+                    modifier = Modifier.testTag("tab_${label.lowercase()}"),
+                )
             }
         }
-        Hairline()
     }
 }
 
@@ -400,10 +417,11 @@ private fun Shell(node: AetherNode, keyBacking: () -> String, scratchDir: File, 
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Paper,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+        bottomBar = {
+            if (Tabs.any { it.second == screen }) FabricBottomBar(screen) { screen = it }
+        },
     ) { pad ->
         Column(Modifier.padding(pad)) {
-            val tab = Tabs.any { it.second == screen }
-            if (tab) FabricNav(screen) { screen = it }
             Box(Modifier.weight(1f)) {
                 when (val s = screen) {
                     Screen.Home -> Home(
