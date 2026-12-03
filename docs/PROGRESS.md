@@ -157,3 +157,11 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
 
 - [x] `:app:testDebugUnitTest --tests FabricNavTest`: 3 tests, 0 failures.
 - [ ] Per-screen walkthrough on device or emulator still not done.
+
+## Session addendum (3 Dec 2026, baseline check)
+
+- Baseline re-verified on this PC before further layout work: `./gradlew :app:testDebugUnitTest` passes
+  (BUILD SUCCESSFUL, 2m 50s). `node --test web/app/*.test.mjs` passes 30/30. `web/bridge/bridge.mjs` parses.
+- No feature, screen, setting or backend contract was changed in this addendum.
+- Still open for ship: per-screen device walkthrough, Android lint and release bundle, Rust core `cargo test`
+  (run by CI on ubuntu), and the layout changes listed in the feature checklist above.
