@@ -52,6 +52,11 @@ android {
     }
 
     buildFeatures { compose = true }
+    testOptions {
+        // Robolectric must read the merged manifest so the Compose test rule can
+        // resolve its ComponentActivity (FabricNavTest).
+        unitTests.isIncludeAndroidResources = true
+    }
 
     sourceSets["main"].java.srcDir(layout.buildDirectory.dir("generated/uniffi/kotlin"))
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/uniffi/jniLibs"))
