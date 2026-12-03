@@ -9,63 +9,87 @@ merges and deploys.
 
 | Area | State |
 |---|---|
-| `core/` security core | Builds; 97 unit tests and 5 `aether-ca` tests pass; `cargo clippy -D warnings` passes with and without `--features registry` |
-| Certificate registry (`supabase/migrations`) | RLS on every table, service role only; 13 database tests pass against PostgreSQL 18.7 locally and run in CI against PostgreSQL 17 |
+| `core/` security core | Builds; 146 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` |
+| Archive inspection (`core/src/tak.rs`) | Uses `zip` 9.x (was pinned to 2.3.0). Clears the Dependabot zip advisories once this branch is merged to `main` |
+| Certificate registry (`supabase/migrations`) | RLS on every table, service role only. Database suite: 27 tests pass on embedded PostgreSQL (`npm run test:local`); CI runs the same suite on PostgreSQL 17 |
+| Key directory (`aether.key_bundles`) | Public key bundles only; publish, idempotent re-publish, fingerprint cannot be re-pointed, revoke, client roles denied. Tested |
+| Message relay (`aether.envelopes`) | Ciphertext-only mailbox: post (1000 pending per recipient, 256 KiB max), fetch without ack, ack for the owner only, purge of expired or long-acknowledged rows. Service role only. Tested |
 | Device revocation | `aether_revoke_device` revokes a device key and every certificate bound to it; `aether_certificate_status` reports `revoked` for a revoked device even if a row was changed directly; issuance for a revoked device is refused |
 | CA retirement | `aether_retire_ca` stops a CA issuing new certificates (existing ones keep their status); issuance under a retired CA is refused |
-| `aether-ca` CLI | New `revoke-device --device <64 hex>` and `retire-ca --key ca.key` (registry feature); `verify --snapshot` for offline checks |
-| Local registry stand-in (`tools/registry-mock.py`) | Answers the same RPCs, including the two new ones and the refusal rules |
-| Edge functions | None exist yet. None are needed for the current registry |
+| `aether-ca` CLI | `revoke-device --device <64 hex>` and `retire-ca --key ca.key` (registry feature); `verify --snapshot` for offline checks |
+| Local registry stand-in (`tools/registry-mock.py`) | Answers the same certificate RPCs, including revocation and retirement |
+| Edge functions | None exist yet. None are needed for the current registry, key directory or relay |
 | End-user sign-in | No backend sign-in yet. When one is added it must use Cumulus ID only, with no Amazon Cognito and no app-local passcode |
 
 ## How to run the checks
 
 ```bash
+# Windows: put the MinGW toolchain on PATH first (see README, Prerequisites)
 cd core && cargo test && cargo clippy --all-targets -- -D warnings
-cd core && cargo clippy --features registry --all-targets -- -D warnings   # needs MinGW on PATH on Windows
+cd core && cargo clippy --features registry --all-targets -- -D warnings
 cd supabase/tests && npm install && npm run test:local   # embedded PostgreSQL, no install needed
 cd supabase/tests && AETHER_TEST_DATABASE_URL=postgres://... npm test     # any PostgreSQL you run
 ```
 
 CI: `.github/workflows/test-supabase.yml` runs the database tests on a PostgreSQL 17 service
-container. Runs on `ubuntu-latest` unless the repo sets `CI_RUNNER`. No schedules.
+container. Jobs run on `ubuntu-latest` unless the repo sets `CI_RUNNER`. No scheduled workflows.
+`.github/workflows/auto-deploy.yml` has no schedule any more: a person starts it by hand.
 
-## Changes this session
+## Changes in this build
 
-- Added migration `20261203120000_aether_device_revocation.sql` (revocation and CA retirement).
-- Added migration `20261203130000_aether_issue_row_locks.sql`: certificate issuance now takes the CA row
-  `FOR SHARE` and reads the device row from its own upsert, so a concurrent revoke or retire cannot slip
-  between the check and the insert. Verified by the 13 database tests; two concurrent tests in `registry.test.mjs` hold the revoke or the issuance open and check the other side waits, in both orders (13 database tests pass).
-- Database tests: `supabase/tests/registry.test.mjs` now creates `service_role` with `BYPASSRLS`,
-  as Supabase does. Before this, every write through the service role was refused by RLS.
-- Added `supabase/tests/run-local.mjs` (`npm run test:local`) and `test-supabase.yml`.
-- `aether-ca`: `revoke-device` and `retire-ca` commands.
-- `core/src/audit.rs`: new keyed chain `audit_append_keyed` / `audit_verify_keyed`. Each link is HMAC-SHA256
-  under a key of at least 32 bytes that lives in the vault. The plain `audit_append` chain is unkeyed: anyone who can
-  edit the file can rebuild it. Android eidetic and Field still call the unkeyed chain; switching them is an Android change,
-  so it is not done here. HMAC checked against RFC 4231 case 1. 5 new tests.
-- `aether-ca verify --snapshot <file>`: offline check against a CA-signed revocation snapshot. Fails closed:
-  only `not revoked` passes; malformed, untrusted, badly signed or expired snapshots refuse the device. 1 new test.
-- `tools/registry-mock.py`: `aether_revoke_device` and `aether_retire_ca`.
-- `.gitignore`: `supabase/tests/node_modules/`, `__pycache__/`.
-- CI: `test-foundation.yml` and `test-tak.yml` use `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (standing rule).
+- Migrations: `20261203120000` device revocation and CA retirement; `20261203130000` issuance row
+  locks (a concurrent revoke or retire cannot slip between the check and the insert);
+  `20261203140000` revoke before enrol; `20261203150000` key directory; `20261203160000` message relay.
+- Database tests: `supabase/tests/registry.test.mjs` creates `service_role` with `BYPASSRLS`, as Supabase
+  does. `run-local.mjs` retries the temp-directory delete on Windows.
+- `core/src/audit.rs`: keyed chain `audit_append_keyed` / `audit_verify_keyed` (HMAC-SHA256 under a key of
+  at least 32 bytes that lives in the vault). The plain `audit_append` chain is unkeyed: anyone who can
+  edit the file can rebuild it. Android eidetic and Field still call the unkeyed chain (Android change).
+- `aether-ca verify --snapshot <file>`: offline check against a CA-signed revocation snapshot. Fails closed.
+- `core/Cargo.toml`: `zip` 2.3.0 pinned → 9.x. `tak.rs` tests use `SimpleFileOptions` and `FileOptionsExt`.
+- `.github/workflows/auto-deploy.yml`: scheduled deploys removed (William approves every deploy).
 
-## Open items (need William)
+## 512-bit encryption (`aether-enc-v2` and the message stack)
 
-See `C:\Users\1\Documents\GitHub\_WILLIAM-6H-QUEUE.md` for the lines that were written for him.
-
-- Apply the migrations to the live Supabase project. Not done: no `supabase db push` without approval.
-- Decide whether devices should check revocation during the handshake. Today only `aether-ca verify --online` does.
-
-## 512-bit encryption (3 Dec 2026)
+Claim wording everywhere: "512-bit key material (AES-256-GCM + ChaCha20-Poly1305 cascade, HKDF-SHA-512)".
+Never "AES-512". Nothing here has been independently reviewed or validated.
 
 | Item | State |
 |---|---|
-| `aether-enc-v2` primitive (`core/src/cascade.rs`) | Built and tested: 64-byte master key, HKDF-SHA-512 per-object keys, AES-256-GCM then ChaCha20-Poly1305, fresh nonces, both tags verified. 8 tests (round trip, every bit flip fails, wrong key/context fails, nonce and salt uniqueness) |
-| Vault data migration to v2 | Not done. The vault is still XChaCha20-Poly1305 (`AETHERV1`). Plan: migrate on write, with a reader that accepts both versions |
-| AETHER Talk, mesh frames, Vault in Android/web | Not done. Android and web UIs are out of scope for this backend build |
-| Hybrid X448 + ML-KEM-1024 key agreement | Not started. Needs the X448 and ML-KEM-1024 crates added and reviewed |
-| Double ratchet with HKDF-SHA-512 chains | Not started |
-| Key directory via Cumulus ID | Not started; needs the Cumulus ID service contract |
+| Cascade primitive (`core/src/cascade.rs`) | Built and tested: 64-byte master key, HKDF-SHA-512 per-object keys, AES-256-GCM then ChaCha20-Poly1305, fresh nonces, both tags verified. Round trip, every bit flip, wrong key or context, nonce and salt uniqueness |
+| Vault v2 (`core/src/vault_v2.rs`) | Built and tested: records sealed with the cascade; migration copies v1 into v2 and verifies each record; v1 refused once v2 is open. Round trip, bit flips, reorder, torn tail, wrong key, migration |
+| Hybrid key agreement (`core/src/hybrid.rs`) | X448 + ML-KEM-1024, combined with HKDF-SHA-512 over a transcript binding. Tested |
+| Message format `aether-msg-v2` (`core/src/msg.rs`) | Hybrid capsule, cascade body, Ed25519 signature by the sender. Tested: wrong recipient, wrong sender, tampering, AAD binding, no plaintext in stored bytes |
+| Double ratchet (`core/src/ratchet.rs`) | HKDF-SHA-512 chains, X448 DH ratchet, skipped keys up to 100, state unchanged on a failed decrypt. Tested |
+| Group epochs (`core/src/group.rs`) | HKDF-SHA-512 epoch keys; re-key to the remaining members on membership change. Tested |
+| Key directory | See Status. Public keys only; the Cumulus ID subject is caller-supplied until the Cumulus ID contract exists |
+| Message relay | See Status. Ciphertext only |
+| Android and web clients | Not changed. Still on the v1 vault and the existing session protocol |
 
-Claim wording: "512-bit key material (AES-256-GCM + ChaCha20-Poly1305 cascade, HKDF-SHA-512)". Never "AES-512".
+## Open items (need William)
+
+These are written as one line each in `C:\Users\1\Documents\GitHub\_WILLIAM-6H-QUEUE.md`.
+
+- Apply the migrations to the live Supabase project. Not done: no `supabase db push` without approval.
+- Merge `feat/aether-mil-backend-12h` (not merged here) and decide the manual deploy path.
+- Decide whether devices check revocation during the handshake. Today only `aether-ca verify --online` does.
+- Cumulus ID contract for the key directory subject and for relay recipient authentication.
+- Approve the protocol version for the hybrid message path in clients (old clients refuse it).
+
+## Ship checklist (48-hour target)
+
+Done and verified on this branch:
+
+- [x] `cargo test` (core) and `cargo clippy -D warnings` with and without `registry`
+- [x] Database suite: 27 of 27 on embedded PostgreSQL 18.7
+- [x] No secrets in git (scan of tracked files found only documentation placeholders such as `sb_secret_mock`)
+- [x] Dependency fix that is not breaking: `zip` moved to 9.x
+- [x] No scheduled deploy; no merge, deploy or force-push performed
+
+Still open, and needs William or a machine this build cannot reach:
+
+- [ ] Merge this branch to `main` (William) and confirm the Dependabot alerts close
+- [ ] Apply migrations to the live project (William approves `supabase db push`)
+- [ ] Android: unit tests (Google Maven TLS limit on this network), device walkthrough, release signing keystore (CI secret names needed)
+- [ ] Web and Android clients on the new message format (protocol decision)
+- [ ] Cloudflare and Vercel deploys (manual, William)

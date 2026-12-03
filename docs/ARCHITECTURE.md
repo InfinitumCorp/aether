@@ -120,7 +120,8 @@ Status (3 Dec 2026):
 | Message format `aether-msg-v2` | `core/src/msg.rs` | Hybrid capsule, cascade body, Ed25519 signature by sender. Tested (wrong recipient, wrong sender, tampering, AAD binding, no plaintext in stored bytes) |
 | Double ratchet | `core/src/ratchet.rs` | HKDF-SHA-512 chains, X448 DH ratchet, skipped keys up to 100, rollback on failed decrypt. Tested |
 | Group epochs | `core/src/group.rs` | HKDF-SHA-512 epoch keys; re-key to remaining members only. Tested |
-| Key directory | `supabase/migrations/20261203150000_aether_key_directory.sql` | Public keys only, RLS on, service-role RPCs. 19 database tests pass locally |
+| Key directory | `supabase/migrations/20261203150000_aether_key_directory.sql` | Public keys only, RLS on, service-role RPCs. Database tests pass locally |
+| Message relay | `supabase/migrations/20261203160000_aether_message_relay.sql` | Ciphertext-only mailbox keyed by bundle fingerprint: no plaintext column, fetch does not acknowledge, ack only for the owner, 1000 pending per recipient, 256 KiB per envelope, 14-day expiry. Service role only; recipient authentication (Cumulus ID) is not built yet |
 | Android and web clients | not changed | Still on v1 vault and the existing session protocol |
 
 Honest scope: the claim is "512-bit key material (AES-256-GCM + ChaCha20-Poly1305 cascade, HKDF-SHA-512)".

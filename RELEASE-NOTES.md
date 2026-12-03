@@ -1,0 +1,38 @@
+# Release notes: ÆTHER MIL backend (branch `feat/aether-mil-backend-12h`)
+
+Not released. Not merged to `main`, not deployed, not applied to a live Supabase project.
+William approves merges and deploys. Details and the ship checklist: [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Unreleased (3 Dec 2026)
+
+### Added
+- `aether-enc-v2` 512-bit key material for data at rest: AES-256-GCM then ChaCha20-Poly1305, keys derived
+  with HKDF-SHA-512, fresh nonces, both tags verified. Claim: "512-bit key material (AES-256-GCM +
+  ChaCha20-Poly1305 cascade, HKDF-SHA-512)". Not "AES-512".
+- Vault v2 with migration from v1 (verified per record; v1 kept).
+- Hybrid X448 + ML-KEM-1024 key agreement, double ratchet with HKDF-SHA-512 chains, group epoch keys
+  that re-key on membership change (core, tested).
+- `aether-msg-v2` message format: hybrid capsule, cascade body, Ed25519 signature by the sender (core, tested).
+- Database: key directory (`aether.key_bundles`, public keys only) and ciphertext-only message relay
+  (`aether.envelopes`), both with RLS and service-role-only functions.
+- `aether-ca revoke-device`, `retire-ca`, and `verify --snapshot`.
+- Keyed audit chain (HMAC-SHA256) in the core.
+
+### Changed
+- `zip` crate 2.3.0 → 9.x (archive inspection, non-wasm targets). Clears the Dependabot zip advisories
+  once merged to `main`.
+- `auto-deploy.yml` no longer runs on a schedule; it is a manual run only.
+- Windows: the database test runner retries the temp-directory delete.
+
+### Verified
+- `cargo test` (core): 146 unit tests and 6 `aether-ca` tests pass.
+- `cargo clippy --all-targets -D warnings`: clean with and without `--features registry`.
+- `npm run test:local` (supabase/tests): 27 of 27 database tests pass on embedded PostgreSQL.
+
+### Known gaps
+- Migrations are not applied to any live project.
+- Android and web clients still use the v1 vault and the existing session protocol.
+- Recipient authentication for the relay and key directory waits for the Cumulus ID contract.
+- Devices do not check certificate revocation during the handshake.
+- X25519 fallback for devices without X448 is not built (ML-KEM-1024 is available in the core).
+- Nothing here has had an independent cryptographic review or FIPS validation.
