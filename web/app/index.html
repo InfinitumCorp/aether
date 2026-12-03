@@ -47,7 +47,10 @@
       </div>
       <div class="section"><span>01</span> / ÆTHER Talk<sup class="tm">™</sup> · Conversations</div>
       <ul id="convos" class="rows"></ul>
-      <p id="convos-empty" class="hint">No conversations yet. Use Connect + to reach a node by address or burner number.</p>
+      <div id="convos-empty" class="empty-state" hidden>
+        <p class="hint">No conversations yet. Reach a node by address or burner number to start one.</p>
+        <button class="btn-secondary" id="convos-connect" type="button" data-nav="connect">Connect +</button>
+      </div>
     </section>
 
     <!-- Connect -->

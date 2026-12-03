@@ -101,3 +101,12 @@ Release notes: see `RELEASE-NOTES.md`.
 - **Tests.** `node --test web/app/*.test.mjs` passes 7 of 7, including the new Talk row layout check.
 - **Android.** `:app:compileDebugKotlin` passes offline (`gradlew --offline`, exit 0) with no Kotlin change in
   this pass. Unit tests still cannot run here (Google Maven download limit, see the verification log above).
+
+## Session log addendum (3 Dec 2026, web empty-state pass)
+
+- **Talk empty state (web).** When there are no conversations, the Home view shows the hint and a `Connect +`
+  button (`#convos-connect`, `data-nav="connect"`) that opens the Connect view. Same hint text; the list
+  renderer still toggles it. Covered by `layout.test.mjs` ("Talk empty state ..."). `node --test web/app/*.test.mjs`: 8 of 8.
+- **Feature checklist unchanged.** No screen, setting or security behaviour was removed or moved in this pass.
+- **Still open for ship:** Android unit tests and `assembleRelease` (environment limit, see above); per-screen device
+  walkthrough; Dependabot `zip` fix (needs a `core/` change, owned by the MIL backend loop).

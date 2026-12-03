@@ -51,3 +51,12 @@ test('Connect is disabled while dialling and re-enabled when the attempt ends', 
   assert.match(handler, /submit\.disabled = true;[\s\S]*await dial\(/);
   assert.match(handler, /finally \{\s*submit\.disabled = false;/);
 });
+
+test('Talk empty state keeps its hint and offers a button that opens Connect', () => {
+  const empty = html.slice(html.indexOf('id="convos-empty"'), html.indexOf('</div>', html.indexOf('id="convos-empty"')));
+  assert.match(empty, /class="hint">No conversations yet/);
+  assert.match(html, /<button class="btn-secondary" id="convos-connect" type="button" data-nav="connect">Connect \+<\/button>/);
+  // The empty state is toggled by the list renderer, and hidden is honoured by the stylesheet.
+  assert.match(js, /\$\('convos-empty'\)\.hidden = keys\.length > 0;/);
+  assert.match(readFileSync(join(here, 'style.css'), 'utf8'), /\.empty-state\[hidden\] \{ display: none; \}/);
+});
