@@ -241,3 +241,86 @@ test("a certificate issued before its CA was retired keeps its status", skip, as
     assert.equal(rows[0].status, "valid");
   });
 });
+
+// Concurrency: the row locks in 20261203130000_aether_issue_row_locks.sql must order a revoke
+// against an issuance for the same device, in either direction. Each side runs in its own
+// transaction on its own connection.
+async function session(role) {
+  const c = new Client({ connectionString: URL_ENV });
+  await c.connect();
+  await c.query(`set role ${role}`);
+  return c;
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("a revoke in flight blocks issuance for that device, which is then refused", skip, async () => {
+  const CA_RACE = key(0xc1);
+  const DEV_RACE = key(0xe1);
+  const setup = await session("service_role");
+  try {
+    const { rows: ca } = await setup.query("select public.aether_register_ca($1, 'RACE CA') as id", [CA_RACE]);
+    // Issue one certificate first so the device row exists and the revoke has a row to lock.
+    await setup.query(
+      "select public.aether_record_certificate($1,$2,$3,'RACE','node',$4::bigint,$5::bigint,'00')",
+      ["a".repeat(32), ca[0].id, DEV_RACE, Date.now() - 60_000, Date.now() + 3_600_000],
+    );
+    const revoker = await session("service_role");
+    const issuer = await session("service_role");
+    try {
+      await revoker.query("begin");
+      await revoker.query("select public.aether_revoke_device($1, 'race') as n", [DEV_RACE]);
+      const issue = issuer.query(
+        "select public.aether_record_certificate($1,$2,$3,'RACE','node',$4::bigint,$5::bigint,'00')",
+        ["8".repeat(32), ca[0].id, DEV_RACE, Date.now() - 60_000, Date.now() + 3_600_000],
+      );
+      let finished = false;
+      issue.then(() => { finished = true; }, () => { finished = true; });
+      await pause(300);
+      assert.equal(finished, false, "issuance must wait for the revoke to commit");
+      await revoker.query("commit");
+      await assert.rejects(issue, /revoked/);
+    } finally {
+      await revoker.end();
+      await issuer.end();
+    }
+  } finally {
+    await setup.end();
+  }
+});
+
+test("an issuance in flight is revoked by a revoke that waits for it", skip, async () => {
+  const CA_RACE2 = key(0xc2);
+  const DEV_RACE2 = key(0xe2);
+  const setup = await session("service_role");
+  try {
+    const { rows: ca } = await setup.query("select public.aether_register_ca($1, 'RACE CA 2') as id", [CA_RACE2]);
+    await setup.query(
+      "select public.aether_record_certificate($1,$2,$3,'RACE2','node',$4::bigint,$5::bigint,'00')",
+      ["b".repeat(32), ca[0].id, DEV_RACE2, Date.now() - 60_000, Date.now() + 3_600_000],
+    );
+    const issuer = await session("service_role");
+    const revoker = await session("service_role");
+    try {
+      await issuer.query("begin");
+      await issuer.query(
+        "select public.aether_record_certificate($1,$2,$3,'RACE2','node',$4::bigint,$5::bigint,'00')",
+        ["c".repeat(32), ca[0].id, DEV_RACE2, Date.now() - 60_000, Date.now() + 3_600_000],
+      );
+      const revoke = revoker.query("select public.aether_revoke_device($1, 'race2') as n", [DEV_RACE2]);
+      let finished = false;
+      revoke.then(() => { finished = true; }, () => { finished = true; });
+      await pause(300);
+      assert.equal(finished, false, "the revoke must wait for the issuance to commit");
+      await issuer.query("commit");
+      const { rows } = await revoke;
+      assert.equal(rows[0].n, 2, "the revoke must also take the certificate issued during the race");
+      const { rows: st } = await setup.query("select status from public.aether_certificate_status($1)", ["c".repeat(32)]);
+      assert.equal(st[0].status, "revoked");
+    } finally {
+      await issuer.end();
+      await revoker.end();
+    }
+  } finally {
+    await setup.end();
+  }
+});
