@@ -43,6 +43,7 @@ pub mod vault_v2;
 pub mod hybrid;
 pub mod msg;
 pub mod ratchet;
+pub mod group;
 
 pub use audit::{audit_append, audit_append_keyed, audit_verify, audit_verify_keyed, AuditEntry};
 pub use eidetic::{
