@@ -94,3 +94,8 @@ Still open, and needs William or a machine this build cannot reach:
 - [ ] Android: unit tests (Google Maven TLS limit on this network), device walkthrough, release signing keystore (CI secret names needed)
 - [ ] Web and Android clients on the new message format (protocol decision)
 - [ ] Cloudflare and Vercel deploys (manual, William)
+
+## Session note (3 Dec 2026, 09:50 MSK)
+
+- Added `core/src/classical.rs`: X448-only and X25519 key agreement fallbacks. 7 tests pass; `cargo clippy --all-targets -D warnings` passes.
+- `supabase/tests` database suite could not run locally: embedded PostgreSQL cannot bind 127.0.0.1 in this sandbox. CI (`test-supabase.yml`) is the check of record; not yet confirmed green on this commit.
