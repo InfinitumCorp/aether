@@ -344,3 +344,69 @@ test("an issuance in flight is revoked by a revoke that waits for it", skip, asy
     await setup.end();
   }
 });
+
+// ---- Key directory (public key bundles for end-to-end encrypted messages) ----
+const hexn = (n, bytes) => n.toString(16).padStart(2, "0").repeat(bytes);
+const BUNDLE_FP = hexn(0x51, 64);
+const BUNDLE_X448 = hexn(0x52, 56);
+const BUNDLE_KEM = hexn(0x53, 1568);
+const BUNDLE_SIGN = hexn(0x54, 32);
+
+test("key directory: service role publishes, re-publishes idempotently and fetches", skip, async () => {
+  await as("service_role", async (c) => {
+    await c.query("select public.aether_publish_key_bundle('cumulus-subject-1', $1, $2, $3, $4)", [BUNDLE_FP, BUNDLE_X448, BUNDLE_KEM, BUNDLE_SIGN]);
+    // Same bundle again is a no-op, not an error.
+    await c.query("select public.aether_publish_key_bundle('cumulus-subject-1', $1, $2, $3, $4)", [BUNDLE_FP, BUNDLE_X448, BUNDLE_KEM, BUNDLE_SIGN]);
+    const { rows } = await c.query("select * from public.aether_fetch_key_bundles('cumulus-subject-1')");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].fingerprint_hex, BUNDLE_FP);
+    assert.equal(rows[0].x448_hex, BUNDLE_X448);
+    assert.equal(rows[0].kem_hex, BUNDLE_KEM);
+    assert.equal(rows[0].sign_hex, BUNDLE_SIGN);
+  });
+});
+
+test("key directory: a fingerprint cannot be re-pointed at other keys", skip, async () => {
+  await as("service_role", async (c) => {
+    await assert.rejects(
+      c.query("select public.aether_publish_key_bundle('cumulus-subject-1', $1, $2, $3, $4)", [BUNDLE_FP, hexn(0x99, 56), BUNDLE_KEM, BUNDLE_SIGN]),
+      /different keys/,
+    );
+    await assert.rejects(
+      c.query("select public.aether_publish_key_bundle('someone-else', $1, $2, $3, $4)", [BUNDLE_FP, BUNDLE_X448, BUNDLE_KEM, BUNDLE_SIGN]),
+      /different keys/,
+    );
+  });
+});
+
+test("key directory: a revoked bundle is no longer fetched", skip, async () => {
+  await as("service_role", async (c) => {
+    const { rows: n } = await c.query("select public.aether_revoke_key_bundle($1, 'lost device') as n", [BUNDLE_FP]);
+    assert.equal(n[0].n, 1);
+    const { rows } = await c.query("select * from public.aether_fetch_key_bundles('cumulus-subject-1')");
+    assert.equal(rows.length, 0);
+    const { rows: again } = await c.query("select public.aether_revoke_key_bundle($1, 'again') as n", [BUNDLE_FP]);
+    assert.equal(again[0].n, 0);
+  });
+});
+
+test("key directory: client roles cannot read the table or call its functions", skip, async () => {
+  for (const role of ["anon", "authenticated"]) {
+    await expectDenied(as(role, (c) => c.query("select * from aether.key_bundles")));
+    await expectDenied(as(role, (c) => c.query("select * from public.aether_fetch_key_bundles('cumulus-subject-1')")));
+    await expectDenied(as(role, (c) => c.query("select public.aether_publish_key_bundle('x', $1, $2, $3, $4)", [BUNDLE_FP, BUNDLE_X448, BUNDLE_KEM, BUNDLE_SIGN])));
+  }
+});
+
+test("key directory: check constraints reject wrong key sizes", skip, async () => {
+  await as("service_role", async (c) => {
+    await assert.rejects(
+      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [hexn(0x61, 64), hexn(0x62, 55), BUNDLE_KEM, BUNDLE_SIGN]),
+      /check constraint/,
+    );
+    await assert.rejects(
+      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [hexn(0x63, 64), BUNDLE_X448, BUNDLE_KEM, hexn(0x64, 31)]),
+      /check constraint/,
+    );
+  });
+});
