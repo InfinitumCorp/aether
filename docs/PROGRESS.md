@@ -40,7 +40,7 @@ Release notes: see `RELEASE-NOTES.md`.
 - [x] Standing CI rule applied: Linux jobs use `vars.CI_RUNNER || 'ubuntu-latest'`.
 
 **Not verified here (environment limits)**
-- [ ] `FabricNavTest` and all Android unit tests: `androidx.test` artifacts cannot be downloaded on this PC (TLS error). The `test-android` CI job runs them; first run on the branch still to be checked.
+- [x] `FabricNavTest` runs locally and passes 3/3 (fixed with `testOptions.unitTests.isIncludeAndroidResources`, commit 54967aa). Full local `:app:testDebugUnitTest`: 31 tests, the 28 others already passing.
 - [ ] Rust core `cargo test`: the local GNU toolchain has no `dlltool`. `test-foundation` and `test-tak` run it on ubuntu.
 - [ ] Android lint and release bundle (`assembleRelease`), which also needs the cross-compiled Rust core.
 
@@ -140,3 +140,8 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
 - Action for the backend loop: bump `zip` in `core/Cargo.toml` to 9.0.5 (or a later 9.x), regenerate both
   lockfiles, and run the core and wasm tests. Listed in `_WILLIAM-6H-QUEUE.md`.
 - `web/bridge`: `npm audit --omit=dev` reports 0 vulnerabilities (checked again 3 Dec 2026).
+
+## Verification log (3 Dec 2026, nav test pass)
+
+- [x] `:app:testDebugUnitTest --tests FabricNavTest`: 3 tests, 0 failures.
+- [ ] Per-screen walkthrough on device or emulator still not done.
