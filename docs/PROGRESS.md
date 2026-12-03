@@ -66,3 +66,15 @@ Release notes: see `RELEASE-NOTES.md`.
       `androidx.test.ext:junit:1.1.5` and `androidx.test:annotation:1.0.1` from Google Maven (`gvt1.com`).
       Same network limit as before, so `FabricNavTest` and the existing unit tests are unverified locally.
       Queued for William in `_WILLIAM-6H-QUEUE.md`.
+
+## Session log addendum (3 Dec 2026, later pass): Talk first
+
+- **Talk list first (Android).** The Talk home now shows the conversations list (section 1) above nearby nodes
+  (section 2), as a messenger does. Same items and same empty hints; only the order changed.
+  `:app:compileDebugKotlin` passes on this change (`gradlew --offline`, exit 0).
+
+## Security note (GitHub, 3 Dec 2026)
+
+- Pushing the branch, GitHub reported 6 Dependabot alerts on the default branch (2 critical, 2 high, 2 moderate).
+  Not yet triaged in this session. Dependency upgrades that are not breaking are the next security item;
+  they need the Android/Gradle toolchain to verify, so they are listed below as open.
