@@ -61,6 +61,7 @@ function showAddr(addr) {
 // ---- views ----------------------------------------------------------------------------------
 function show(v) {
   document.querySelectorAll('.view').forEach((s) => { s.hidden = s.id !== 'v-' + v; });
+  document.querySelectorAll('.app-nav [data-nav]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.nav === v)));
   if (v === 'home') renderHome();
   if (v === 'about') { renderDiag(); renderCerts(); renderGeo(); }
   if (v === 'connect') $('c-bridge').value = bridgeUrl();

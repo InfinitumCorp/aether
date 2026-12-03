@@ -15,5 +15,5 @@ jobs:
       - run: cargo test --manifest-path core/Cargo.toml
       - run: 'cargo test --manifest-path core/Cargo.toml -- tak::'
       - run: cargo test --manifest-path web/wasm/Cargo.toml
-      - run: node --test web/app/inbound-kind.test.mjs
+      - run: node --test web/app/inbound-kind.test.mjs web/app/layout.test.mjs
       - run: grep -F "6 position, 7 field" web/app/pkg/aether_web.js
