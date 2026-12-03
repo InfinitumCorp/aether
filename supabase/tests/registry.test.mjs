@@ -166,6 +166,26 @@ test("revoking a device revokes its certificates and blocks new ones", skip, asy
   });
 });
 
+test("a key revoked before it was ever enrolled cannot be issued a certificate", skip, async () => {
+  const DEV_PRE = key(0xa1);
+  const serial = "9".repeat(32);
+  await as("service_role", async (c) => {
+    const { rows: ca } = await c.query("select public.aether_register_ca($1, 'PRE CA') as id", [CA_KEY]);
+    // No device row exists for this key yet: the revoke must still record the key as revoked.
+    const { rows: n } = await c.query("select public.aether_revoke_device($1, 'pre-enrol') as n", [DEV_PRE]);
+    assert.equal(n[0].n, 0);
+    await assert.rejects(
+      c.query(
+        "select public.aether_record_certificate($1,$2,$3,'PRE','node',$4::bigint,$5::bigint,'00')",
+        [serial, ca[0].id, DEV_PRE, Date.now() - 60_000, Date.now() + 3_600_000],
+      ),
+      /revoked/,
+    );
+    const { rows: st } = await c.query("select status from public.aether_certificate_status($1)", [serial]);
+    assert.equal(st[0].status, "unknown");
+  });
+});
+
 test("a device revoked by row update is also reported revoked (no bypass)", skip, async () => {
   const serial = "4".repeat(32);
   await as("service_role", async (c) => {
