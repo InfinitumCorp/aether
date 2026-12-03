@@ -469,22 +469,8 @@ private fun Home(node: AetherNode, onOpenChat: (String) -> Unit, onDiagnostics: 
                 Spacer(Modifier.height(24.dp))
                 IdentityBlock(node)
             }
-            item { Section(1, "ÆTHER Mesh™ · nearby nodes") }
-            val unknownNearby = nearby.values.filter { p ->
-                !AetherNode.isNumberService(p.serviceName) && contacts.values.none { p.serviceName.endsWith(it.keyHex.take(12)) }
-            }
-            if (unknownNearby.isEmpty()) item { Hint("No ÆTHER MIL™ nodes found on this network yet.") }
-            items(unknownNearby, key = { it.serviceName }) { p ->
-                ListRow(
-                    tag = "nearby_${p.serviceName}",
-                    online = false,
-                    title = p.serviceName,
-                    titleMono = true,
-                    subtitle = if (geoOn) describeEndpoint("${p.host}:${p.port}") else "${p.host}:${p.port}",
-                    trailing = "Connect ↗",
-                ) { node.connect(p.host, p.port) }
-            }
-            item { Section(2, "ÆTHER Talk™ · conversations") }
+            // Conversations first (chat list, as in FabriC++); nearby nodes follow. Same items, new order.
+            item { Section(1, "ÆTHER Talk™ · conversations") }
             if (contacts.isEmpty()) item { Hint("Connect to a nearby node, or enter an address with Connect +.") }
             items(contacts.values.toList(), key = { it.convo }) { c ->
                 val last = messages.lastOrNull { it.convo == c.convo }
@@ -501,6 +487,21 @@ private fun Home(node: AetherNode, onOpenChat: (String) -> Unit, onDiagnostics: 
                     },
                     trailing = st.name.lowercase(),
                 ) { onOpenChat(c.convo) }
+            }
+            item { Section(2, "ÆTHER Mesh™ · nearby nodes") }
+            val unknownNearby = nearby.values.filter { p ->
+                !AetherNode.isNumberService(p.serviceName) && contacts.values.none { p.serviceName.endsWith(it.keyHex.take(12)) }
+            }
+            if (unknownNearby.isEmpty()) item { Hint("No ÆTHER MIL™ nodes found on this network yet.") }
+            items(unknownNearby, key = { it.serviceName }) { p ->
+                ListRow(
+                    tag = "nearby_${p.serviceName}",
+                    online = false,
+                    title = p.serviceName,
+                    titleMono = true,
+                    subtitle = if (geoOn) describeEndpoint("${p.host}:${p.port}") else "${p.host}:${p.port}",
+                    trailing = "Connect ↗",
+                ) { node.connect(p.host, p.port) }
             }
         }
     }
