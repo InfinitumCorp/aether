@@ -9,7 +9,7 @@ merges and deploys.
 
 | Area | State |
 |---|---|
-| `core/` security core | Builds; 169 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` (re-run 3 Dec 2026, after the group epoch length test) |
+| `core/` security core | Builds; 171 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` (re-run 3 Dec 2026, after the group epoch length test) |
 | Archive inspection (`core/src/tak.rs`) | Uses `zip` 9.x (was pinned to 2.3.0). Clears the Dependabot zip advisories once this branch is merged to `main` |
 | Certificate registry (`supabase/migrations`) | RLS on every table, service role only. Database suite: 30 tests pass on embedded PostgreSQL (`npm run test:local`); CI runs the same suite on PostgreSQL 17 |
 | Key directory (`aether.key_bundles`) | Public key bundles only; publish, idempotent re-publish, fingerprint cannot be re-pointed, revoke, client roles denied. Tested |
@@ -64,7 +64,7 @@ Never "AES-512". Nothing here has been independently reviewed or validated.
 | Double ratchet (`core/src/ratchet.rs`) | HKDF-SHA-512 chains, X448 DH ratchet, skipped keys up to 100, state unchanged on a failed decrypt. Tested |
 | Mail fan-out (`core/src/mail.rs`, `aether-mail-v1`) | One fresh 64-byte message key per message, sealed once with the cascade and wrapped to each device (sender's own devices included in the list) via hybrid X448 + ML-KEM-1024. Ed25519 over the envelope. Tested: every listed device opens, unlisted device refused, body stored once, fresh key and id per message, wrong sender, tamper and AAD binding, list size limits |
 | Mesh link frames (`core/src/link.rs`, `aether-link-v2`) | Each frame is cascade-sealed under a per-channel, per-direction 512-bit link key derived with HKDF-SHA-512 from the handshake secret. Sequence number bound into the AAD, 64-frame replay window, window advances only after authentication. Tested: round trip, reorder within window, duplicates and too-old frames refused, every bit flip fails, wrong channel, direction or secret refused, unique frames for identical payloads. Not yet wired into the Noise transport (Android and web unchanged) |
-| Group epochs (`core/src/group.rs`) | HKDF-SHA-512 epoch keys; re-key to the remaining members on membership change. Tested |
+| Group epochs (`core/src/group.rs`) | HKDF-SHA-512 epoch keys; `rotate` re-keys to the remaining members on membership change or a lost device, with tests. No transport or backend revoke hook calls it yet |
 | Key directory | See Status. Public keys only; the Cumulus ID subject is caller-supplied until the Cumulus ID contract exists |
 | Message relay | See Status. Ciphertext only |
 | Android and web clients | Not changed. Still on the v1 vault and the existing session protocol |

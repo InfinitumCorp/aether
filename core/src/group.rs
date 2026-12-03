@@ -64,6 +64,24 @@ impl GroupEpoch {
         recipients.iter().map(|r| msg::seal(sender, r, &bind, &self.root[..])).collect()
     }
 
+    /// Starts the next epoch after a membership change or a lost device (remote revoke). The new
+    /// epoch number is exactly one higher, its root is fresh, and it is sealed only to `remaining`:
+    /// the devices that keep access. A removed or revoked device must not appear in `remaining`.
+    /// Returns the new epoch and one sealed envelope per remaining member, in the same order.
+    pub fn rotate(
+        &self,
+        sender: &SigningKey,
+        remaining: &[HybridPublic],
+    ) -> Result<(Self, Vec<Vec<u8>>), AetherError> {
+        if remaining.is_empty() {
+            return Err(AetherError::malformed("a group epoch needs at least one remaining member"));
+        }
+        let next_epoch = self.epoch.checked_add(1).ok_or_else(|| AetherError::malformed("epoch number exhausted"))?;
+        let next = Self::new(&self.group_id, next_epoch, fresh_root())?;
+        let sealed = next.distribute(sender, remaining)?;
+        Ok((next, sealed))
+    }
+
     /// Opens an epoch root sealed for this device and returns the epoch.
     pub fn receive(
         keypair: &HybridKeypair,
@@ -143,6 +161,31 @@ mod tests {
         assert_ne!(*removed_old.message_key(), *new.message_key());
         // The removed device cannot open the new distribution at all.
         assert!(GroupEpoch::receive(&removed, &s.verifying_key(), b"unit-7", 1, &new_sealed[0]).is_err());
+    }
+
+    #[test]
+    fn rotate_after_a_lost_device_excludes_it_and_advances_the_epoch() {
+        let s = signer();
+        let (keep, lost) = (HybridKeypair::generate(), HybridKeypair::generate());
+        let current = GroupEpoch::new(b"unit-7", 4, fresh_root()).unwrap();
+        let (next, sealed) = current.rotate(&s, &[keep.public().clone()]).unwrap();
+        assert_eq!(next.epoch(), 5);
+        assert_eq!(sealed.len(), 1);
+        let keep_next = GroupEpoch::receive(&keep, &s.verifying_key(), b"unit-7", 5, &sealed[0]).unwrap();
+        assert_eq!(*keep_next.message_key(), *next.message_key());
+        assert_ne!(*next.message_key(), *current.message_key());
+        // The lost device cannot open the new epoch, even with the new envelope in hand.
+        assert!(GroupEpoch::receive(&lost, &s.verifying_key(), b"unit-7", 5, &sealed[0]).is_err());
+    }
+
+    #[test]
+    fn rotate_refuses_an_empty_membership_and_an_exhausted_epoch() {
+        let s = signer();
+        let a = HybridKeypair::generate();
+        let current = GroupEpoch::new(b"unit-7", 0, fresh_root()).unwrap();
+        assert!(current.rotate(&s, &[]).is_err());
+        let last = GroupEpoch::new(b"unit-7", u64::MAX, fresh_root()).unwrap();
+        assert!(last.rotate(&s, &[a.public().clone()]).is_err());
     }
 
     #[test]
