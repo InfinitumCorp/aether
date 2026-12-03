@@ -503,13 +503,33 @@ test("relay: the table holds no plaintext-bearing column, only routing and ciphe
 test("relay: a recipient's mailbox refuses new mail past 1000 pending envelopes", { ...skip, timeout: 120000 }, async () => {
   await as("service_role", async (c) => {
     const full = hexn(0x75, 64);
+    // Five senders with 200 each: the per-sender quota (200) is not what this test exercises.
     for (let i = 0; i < 1000; i++) {
-      await c.query("select public.aether_relay_post($1, $2, $3)", [full, RELAY_FROM, hexn(0xa0, 16)]);
+      await c.query("select public.aether_relay_post($1, $2, $3)", [full, hexn(0x40 + Math.floor(i / 200), 64), hexn(0xa0, 16)]);
     }
     await assert.rejects(c.query("select public.aether_relay_post($1, $2, $3)", [full, RELAY_FROM, hexn(0xa0, 16)]), /mailbox full/);
     // Another recipient is unaffected.
     await c.query("select public.aether_relay_post($1, $2, $3)", [RELAY_TO, RELAY_FROM, hexn(0xa0, 16)]);
     await c.query("delete from aether.envelopes where recipient = decode($1, 'hex')", [full]);
+  });
+});
+
+test("relay: one sender holds at most 200 pending envelopes in a mailbox; other senders are not blocked", { ...skip, timeout: 120000 }, async () => {
+  await as("service_role", async (c) => {
+    const box = hexn(0x77, 64);
+    const greedy = hexn(0x78, 64);
+    const other = hexn(0x79, 64);
+    for (let i = 0; i < 200; i++) {
+      await c.query("select public.aether_relay_post($1, $2, $3)", [box, greedy, hexn(0xd0, 16)]);
+    }
+    await assert.rejects(c.query("select public.aether_relay_post($1, $2, $3)", [box, greedy, hexn(0xd0, 16)]), /sender quota/);
+    // A different sender can still reach the same mailbox.
+    await c.query("select public.aether_relay_post($1, $2, $3)", [box, other, hexn(0xd1, 16)]);
+    // Once the greedy sender's envelopes are acknowledged, its quota frees up.
+    const { rows: mine } = await c.query("select id from aether.envelopes where recipient = decode($1, 'hex') and sender = decode($2, 'hex')", [box, greedy]);
+    await c.query("select public.aether_relay_ack($1, $2::bigint[])", [box, mine.map((r) => r.id)]);
+    await c.query("select public.aether_relay_post($1, $2, $3)", [box, greedy, hexn(0xd0, 16)]);
+    await c.query("delete from aether.envelopes where recipient = decode($1, 'hex')", [box]);
   });
 });
 
