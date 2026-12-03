@@ -410,3 +410,115 @@ test("key directory: check constraints reject wrong key sizes", skip, async () =
     );
   });
 });
+
+// ---- Message relay (ciphertext only; the server never holds a key or a plaintext) ----
+const RELAY_TO = hexn(0x71, 64);
+const RELAY_FROM = hexn(0x72, 64);
+const RELAY_CIPHERTEXT = hexn(0x73, 300);
+
+test("relay: an envelope is stored as the exact ciphertext bytes and fetched until acknowledged", skip, async () => {
+  await as("service_role", async (c) => {
+    const { rows: [posted] } = await c.query("select public.aether_relay_post($1, $2, $3) as id", [RELAY_TO, RELAY_FROM, RELAY_CIPHERTEXT]);
+    const { rows: fetched } = await c.query("select * from public.aether_relay_fetch($1)", [RELAY_TO]);
+    assert.equal(fetched.length, 1);
+    assert.equal(fetched[0].id, posted.id);
+    assert.equal(fetched[0].sender_hex, RELAY_FROM);
+    assert.equal(fetched[0].envelope_hex, RELAY_CIPHERTEXT);
+    // Fetching does not acknowledge: the same envelope is still there.
+    const { rows: again } = await c.query("select * from public.aether_relay_fetch($1)", [RELAY_TO]);
+    assert.equal(again.length, 1);
+    const { rows: [acked] } = await c.query("select public.aether_relay_ack($1, array[$2]::bigint[]) as n", [RELAY_TO, posted.id]);
+    assert.equal(acked.n, 1);
+    const { rows: gone } = await c.query("select * from public.aether_relay_fetch($1)", [RELAY_TO]);
+    assert.equal(gone.length, 0);
+  });
+});
+
+test("relay: acknowledging with another recipient's id does nothing", skip, async () => {
+  await as("service_role", async (c) => {
+    const { rows: [posted] } = await c.query("select public.aether_relay_post($1, $2, $3) as id", [RELAY_TO, RELAY_FROM, RELAY_CIPHERTEXT]);
+    const { rows: [wrong] } = await c.query("select public.aether_relay_ack($1, array[$2]::bigint[]) as n", [hexn(0x7f, 64), posted.id]);
+    assert.equal(wrong.n, 0);
+    const { rows: still } = await c.query("select * from public.aether_relay_fetch($1)", [RELAY_TO]);
+    assert.equal(still.length, 1);
+    await c.query("select public.aether_relay_ack($1, array[$2]::bigint[])", [RELAY_TO, posted.id]);
+  });
+});
+
+test("relay: fetch returns oldest first and respects the limit bounds", skip, async () => {
+  await as("service_role", async (c) => {
+    const ids = [];
+    for (let i = 0; i < 3; i++) {
+      const { rows: [r] } = await c.query("select public.aether_relay_post($1, $2, $3) as id", [hexn(0x74, 64), RELAY_FROM, hexn(0x80 + i, 32)]);
+      ids.push(r.id);
+    }
+    const { rows: two } = await c.query("select * from public.aether_relay_fetch($1, 2)", [hexn(0x74, 64)]);
+    assert.deepEqual(two.map((r) => r.id), ids.slice(0, 2));
+    // A zero or huge limit is clamped to 1..100, never an error or an unbounded read.
+    const { rows: zero } = await c.query("select * from public.aether_relay_fetch($1, 0)", [hexn(0x74, 64)]);
+    assert.equal(zero.length, 1);
+    const { rows: huge } = await c.query("select * from public.aether_relay_fetch($1, 100000)", [hexn(0x74, 64)]);
+    assert.equal(huge.length, 3);
+    await c.query("select public.aether_relay_ack($1, $2::bigint[])", [hexn(0x74, 64), ids]);
+  });
+});
+
+test("relay: empty and oversized envelopes are refused by the database", skip, async () => {
+  await as("service_role", async (c) => {
+    await assert.rejects(c.query("select public.aether_relay_post($1, $2, '')", [RELAY_TO, RELAY_FROM]), /check constraint/);
+    const tooBig = hexn(0x90, 262145);
+    await assert.rejects(c.query("select public.aether_relay_post($1, $2, $3)", [RELAY_TO, RELAY_FROM, tooBig]), /check constraint/);
+    const { rows: none } = await c.query("select * from public.aether_relay_fetch($1)", [RELAY_TO]);
+    assert.equal(none.length, 0);
+  });
+});
+
+test("relay: the table holds no plaintext-bearing column, only routing and ciphertext", skip, async () => {
+  await as("service_role", async (c) => {
+    const { rows } = await c.query(
+      "select column_name from information_schema.columns where table_schema = 'aether' and table_name = 'envelopes' order by ordinal_position",
+    );
+    assert.deepEqual(
+      rows.map((r) => r.column_name),
+      ["id", "recipient", "sender", "envelope", "stored_at", "expires_at", "delivered_at"],
+    );
+  });
+});
+
+test("relay: a recipient's mailbox refuses new mail past 1000 pending envelopes", { ...skip, timeout: 120000 }, async () => {
+  await as("service_role", async (c) => {
+    const full = hexn(0x75, 64);
+    for (let i = 0; i < 1000; i++) {
+      await c.query("select public.aether_relay_post($1, $2, $3)", [full, RELAY_FROM, hexn(0xa0, 16)]);
+    }
+    await assert.rejects(c.query("select public.aether_relay_post($1, $2, $3)", [full, RELAY_FROM, hexn(0xa0, 16)]), /mailbox full/);
+    // Another recipient is unaffected.
+    await c.query("select public.aether_relay_post($1, $2, $3)", [RELAY_TO, RELAY_FROM, hexn(0xa0, 16)]);
+    await c.query("delete from aether.envelopes where recipient = decode($1, 'hex')", [full]);
+  });
+});
+
+test("relay: purge removes expired and long-acknowledged envelopes only", skip, async () => {
+  await as("service_role", async (c) => {
+    const { rows: [live] } = await c.query("select public.aether_relay_post($1, $2, $3) as id", [hexn(0x76, 64), RELAY_FROM, hexn(0xb0, 16)]);
+    const { rows: [expired] } = await c.query("select public.aether_relay_post($1, $2, $3) as id", [hexn(0x76, 64), RELAY_FROM, hexn(0xb1, 16)]);
+    const { rows: [old] } = await c.query("select public.aether_relay_post($1, $2, $3) as id", [hexn(0x76, 64), RELAY_FROM, hexn(0xb2, 16)]);
+    await c.query("update aether.envelopes set expires_at = now() - interval '1 minute' where id = $1", [expired.id]);
+    await c.query("update aether.envelopes set delivered_at = now() - interval '2 days', expires_at = now() + interval '1 day' where id = $1", [old.id]);
+    const { rows: [purged] } = await c.query("select public.aether_relay_purge() as n");
+    assert.equal(purged.n, 2);
+    const { rows: left } = await c.query("select id from aether.envelopes where recipient = decode($1, 'hex')", [hexn(0x76, 64)]);
+    assert.deepEqual(left.map((r) => r.id), [live.id]);
+    await c.query("select public.aether_relay_ack($1, array[$2]::bigint[])", [hexn(0x76, 64), live.id]);
+  });
+});
+
+test("relay: client roles cannot post, fetch, acknowledge, purge or read the table", skip, async () => {
+  for (const role of ["anon", "authenticated"]) {
+    await expectDenied(as(role, (c) => c.query("select * from aether.envelopes")));
+    await expectDenied(as(role, (c) => c.query("select * from public.aether_relay_fetch($1)", [RELAY_TO])));
+    await expectDenied(as(role, (c) => c.query("select public.aether_relay_post($1, $2, $3)", [RELAY_TO, RELAY_FROM, RELAY_CIPHERTEXT])));
+    await expectDenied(as(role, (c) => c.query("select public.aether_relay_ack($1, array[1]::bigint[])", [RELAY_TO])));
+    await expectDenied(as(role, (c) => c.query("select public.aether_relay_purge()")));
+  }
+});
