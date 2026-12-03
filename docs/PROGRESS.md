@@ -196,3 +196,11 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
   map layers, field capture). Those need a later pass.
 - **Seen on the device, not changed here (for William):** the Numbers tab shows a `PROVISION (TEST)` list with
   Monthly and Yearly buttons. Needs a decision before a store build (see `_WILLIAM-6H-QUEUE.md`).
+
+## Session addendum (3 Dec 2026, empty chat state)
+
+- **Chat empty state (Android).** An empty conversation now shows a hint in the message list (`chat_empty`):
+  "No messages yet. Send an encrypted message below." when the peer is online, otherwise a line that says messages
+  can be sent when the peer is online. No new actions; the send box is unchanged.
+- **Verified:** `:app:compileDebugKotlin` and `:app:testDebugUnitTest` pass (BUILD SUCCESSFUL, unit tests incl.
+  FabricNavTest); `node --test web/app/*.test.mjs` passes 30 of 30.

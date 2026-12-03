@@ -667,6 +667,15 @@ private fun Chat(node: AetherNode, convo: String, onBack: () -> Unit) {
             contentPadding = PaddingValues(horizontal = GUTTER.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (msgs.isEmpty()) item {
+                // Empty state: same conversation, no new actions. Says what the send box will do.
+                Column(Modifier.fillMaxWidth().testTag("chat_empty")) {
+                    Hint(
+                        if (online) "No messages yet. Send an encrypted message below."
+                        else "No messages yet. Messages can be sent when the peer is online.",
+                    )
+                }
+            }
             items(msgs) { m ->
                 if (m.drop) { DropCard(node, m, fmt); return@items }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.outgoing) Arrangement.End else Arrangement.Start) {
