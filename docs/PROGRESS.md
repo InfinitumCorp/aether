@@ -165,3 +165,13 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
 - No feature, screen, setting or backend contract was changed in this addendum.
 - Still open for ship: per-screen device walkthrough, Android lint and release bundle, Rust core `cargo test`
   (run by CI on ubuntu), and the layout changes listed in the feature checklist above.
+
+## Session addendum (3 Dec 2026, layout pass check)
+
+- **Web tests re-run:** `node --test web/app/*.test.mjs` passes 30 of 30 on this branch. No feature, screen,
+  setting or backend contract was changed in this pass.
+- **Stub sweep (shipped paths):** a search of `android/app/src` and `web/app` for TODO, FIXME, placeholder and
+  not-implemented markers found no stubs. The only matches were numeric `toDouble` calls.
+- **Still open for ship:** Android layout changes on the feature checklist, the per-screen device walkthrough
+  (no device attached), Android unit tests and `assembleRelease` (environment limits), and the Dependabot `zip`
+  fix in `core/` (MIL backend loop).
