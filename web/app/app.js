@@ -320,6 +320,11 @@ $('f-connect').addEventListener('submit', async (e) => {
   const number = rawNum ? core.parseBurnerNumber(rawNum) : null;
   if (rawNum && !number) { st.className = 'status err'; st.textContent = 'A burner number has 10 digits.'; return; }
   store.set('aether.bridge', $('c-bridge').value.trim() || DEFAULT_BRIDGE);
+  // One dial at a time: the button is disabled while the node is being reached, so a second
+  // press cannot start a parallel session to the same address.
+  const submit = $('c-submit');
+  submit.disabled = true;
+  submit.setAttribute('aria-busy', 'true');
   st.textContent = 'Connecting…';
   try {
     const k = await dial(addr, { expectNumber: number });
@@ -328,6 +333,9 @@ $('f-connect').addEventListener('submit', async (e) => {
   } catch (err) {
     st.className = 'status err';
     st.textContent = err.message;
+  } finally {
+    submit.disabled = false;
+    submit.removeAttribute('aria-busy');
   }
 });
 

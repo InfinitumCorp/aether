@@ -78,3 +78,17 @@ Release notes: see `RELEASE-NOTES.md`.
 - Pushing the branch, GitHub reported 6 Dependabot alerts on the default branch (2 critical, 2 high, 2 moderate).
   Not yet triaged in this session. Dependency upgrades that are not breaking are the next security item;
   they need the Android/Gradle toolchain to verify, so they are listed below as open.
+
+## Session log addendum (3 Dec 2026, web Connect pass)
+
+- **Connect is single-flight (web).** The Connect button is disabled and marked `aria-busy` while the node is
+  being dialled, and re-enabled in `finally`, so a second press cannot open a parallel session. Covered by
+  `layout.test.mjs` ("Connect is disabled while dialling"). All 6 web tests pass: `node --test web/app/*.test.mjs`.
+
+## Security note: open zip advisories (Dependabot 3–8)
+
+- Six open alerts (2 critical, 2 high, 2 medium) on the `zip` crate, pinned at `2.3.0` in `core/Cargo.lock` and
+  `web/wasm/Cargo.lock`. First patched versions are 9.0.0 (high/medium) and 9.0.5 (critical).
+- `core/Cargo.toml` pins `zip = "=2.3.0"` and `core/src/tak.rs` uses it. `core/` belongs to the MIL backend loop
+  (`feat/aether-mil-backend-12h`), so this branch does not change it. The fix is a `core/` change: bump the pin to
+  9.x, fix the API changes in `tak.rs`, and regenerate both lockfiles. Not done here; queued for William.

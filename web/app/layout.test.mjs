@@ -35,3 +35,10 @@ test('phone layout pins the tab bar to the bottom and reserves room for it', () 
 test('the active tab is marked for assistive tech on every view change', () => {
   assert.match(js, /\.app-nav \[data-nav\]'\)\.forEach\(\(b\) => b\.setAttribute\('aria-pressed'/);
 });
+
+test('Connect is disabled while dialling and re-enabled when the attempt ends', () => {
+  assert.match(html, /<button class="btn-primary" id="c-submit" type="submit">Connect \+<\/button>/);
+  const handler = js.slice(js.indexOf("$('f-connect').addEventListener"));
+  assert.match(handler, /submit\.disabled = true;[\s\S]*await dial\(/);
+  assert.match(handler, /finally \{\s*submit\.disabled = false;/);
+});

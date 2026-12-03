@@ -60,7 +60,7 @@
         <label>Burner number (optional) <input id="c-number" placeholder="ÆN 733 482 9173" autocomplete="off"></label>
         <label>Local bridge <input id="c-bridge" required autocomplete="off"></label>
         <p class="hint">Browsers can't open raw TCP connections, so ÆTHER Web reaches nodes through the ÆTHER bridge on this machine (<code>node web/bridge/bridge.mjs</code>). The bridge forwards encrypted frames only.</p>
-        <button class="btn-primary" type="submit">Connect +</button>
+        <button class="btn-primary" id="c-submit" type="submit">Connect +</button>
         <p id="c-status" class="status" role="status"></p>
       </form>
     </section>
