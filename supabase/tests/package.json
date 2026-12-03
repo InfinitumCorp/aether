@@ -1,0 +1,13 @@
+{
+  "name": "aether-supabase-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test .",
+    "test:local": "node run-local.mjs"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^18.7.0-beta.19",
+    "pg": "^8.23.1"
+  }
+}

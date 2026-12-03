@@ -1,0 +1,243 @@
+// Database tests for the ÆTHER registry: RLS, grants and device revocation.
+//
+// Run against an EMPTY throwaway Postgres database (it creates and drops the aether schema):
+//   AETHER_TEST_DATABASE_URL=postgres://postgres:...@127.0.0.1:5432/aether_test node --test supabase/tests/
+// Without that variable the suite is skipped, so the foundation CI job stays green.
+// The URL is read from the environment only and never printed.
+
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+
+const URL_ENV = process.env.AETHER_TEST_DATABASE_URL;
+const here = dirname(fileURLToPath(import.meta.url));
+const migrationsDir = join(here, "..", "migrations");
+const { Client } = pg;
+
+
+// Deterministic 32-byte keys as lowercase hex.
+const key = (n) => n.toString(16).padStart(2, "0").repeat(32);
+const CA_KEY = key(0xca);
+const DEV_A = key(0xaa);
+const DEV_B = key(0xbb);
+
+let admin;
+
+async function as(role, fn) {
+  const c = new Client({ connectionString: URL_ENV });
+  await c.connect();
+  try {
+    await c.query(`set role ${role}`);
+    return await fn(c);
+  } finally {
+    await c.query("reset role").catch(() => {});
+    await c.end();
+  }
+}
+
+async function expectDenied(promise) {
+  await assert.rejects(promise, (err) => /permission denied/i.test(err.message) || err.code === "42501");
+}
+
+before(async () => {
+  if (!URL_ENV) return;
+  admin = new Client({ connectionString: URL_ENV });
+  await admin.connect();
+  // Supabase provides these roles; create them on a plain Postgres. Like Supabase's
+  // service_role, the service role bypasses row-level security (the tables have no
+  // client policies, so it is the only role that reads or writes them).
+  for (const role of ["anon", "authenticated", "service_role"]) {
+    const bypass = role === "service_role" ? " bypassrls" : "";
+    await admin.query(
+      `do $$ begin if not exists (select 1 from pg_roles where rolname = '${role}') then create role ${role} nologin${bypass}; end if; end $$`,
+    );
+  }
+  await admin.query("drop schema if exists aether cascade");
+  await admin.query("drop function if exists public.aether_register_ca(text, text)");
+  await admin.query("drop function if exists public.aether_record_certificate(text, text, text, text, text, bigint, bigint, text)");
+  await admin.query("drop function if exists public.aether_revoke_certificate(text, text)");
+  await admin.query("drop function if exists public.aether_certificate_status(text)");
+  await admin.query("drop function if exists public.aether_revoke_device(text, text)");
+  await admin.query("drop function if exists public.aether_retire_ca(text)");
+  await admin.query("grant usage on schema public to anon, authenticated, service_role");
+  const files = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files) {
+    await admin.query(readFileSync(join(migrationsDir, f), "utf8"));
+  }
+});
+
+after(async () => {
+  if (!admin) return;
+  await admin.query("drop schema if exists aether cascade");
+  await admin.end();
+});
+
+const skip = !URL_ENV ? { skip: "set AETHER_TEST_DATABASE_URL to run the registry database tests" } : {};
+
+test("every aether table has row-level security enabled", skip, async () => {
+  const { rows } = await admin.query(
+    `select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'aether' and c.relkind = 'r' order by c.relname`,
+  );
+  assert.ok(rows.length >= 4, "expected the base and certificate tables");
+  for (const r of rows) assert.equal(r.relrowsecurity, true, `RLS off on ${r.relname}`);
+});
+
+test("anon and authenticated have no privilege on any aether table", skip, async () => {
+  const { rows } = await admin.query(`select tablename from pg_tables where schemaname = 'aether'`);
+  for (const { tablename } of rows) {
+    for (const role of ["anon", "authenticated"]) {
+      const { rows: p } = await admin.query(
+        `select has_table_privilege($1, 'aether.' || $2, 'SELECT') as s, has_table_privilege($1, 'aether.' || $2, 'INSERT') as i`,
+        [role, tablename],
+      );
+      assert.equal(p[0].s, false, `${role} can SELECT aether.${tablename}`);
+      assert.equal(p[0].i, false, `${role} can INSERT aether.${tablename}`);
+    }
+  }
+});
+
+test("registry functions are callable by service_role only", skip, async () => {
+  const fns = [
+    "aether_register_ca(text,text)",
+    "aether_record_certificate(text,text,text,text,text,bigint,bigint,text)",
+    "aether_revoke_certificate(text,text)",
+    "aether_certificate_status(text)",
+    "aether_revoke_device(text,text)",
+    "aether_retire_ca(text)",
+  ];
+  for (const f of fns) {
+    const sig = `public.${f}`;
+    const { rows } = await admin.query(
+      `select has_function_privilege('anon', $1, 'EXECUTE') a,
+              has_function_privilege('authenticated', $1, 'EXECUTE') u,
+              has_function_privilege('service_role', $1, 'EXECUTE') s`,
+      [sig],
+    );
+    assert.deepEqual([rows[0].a, rows[0].u, rows[0].s], [false, false, true], sig);
+  }
+});
+
+test("anon cannot read the registry through a function", skip, async () => {
+  await expectDenied(as("anon", (c) => c.query("select * from public.aether_certificate_status('00000000000000000000000000000000')")));
+});
+
+test("service_role registers a CA and a certificate, and the status is valid", skip, async () => {
+  await as("service_role", async (c) => {
+    const { rows: ca } = await c.query("select public.aether_register_ca($1, 'TEST CA') as id", [CA_KEY]);
+    assert.match(ca[0].id, /^[0-9a-f]{16}$/);
+    const serial = "1".repeat(32);
+    await c.query(
+      "select public.aether_record_certificate($1,$2,$3,'DEV-A','node',$4::bigint,$5::bigint,$6)",
+      [serial, ca[0].id, DEV_A, Date.now() - 60_000, Date.now() + 3_600_000, "ab"],
+    );
+    const { rows } = await c.query("select status from public.aether_certificate_status($1)", [serial]);
+    assert.equal(rows[0].status, "valid");
+  });
+});
+
+test("revoking a device revokes its certificates and blocks new ones", skip, async () => {
+  await as("service_role", async (c) => {
+    const { rows: ca } = await c.query("select public.aether_register_ca($1, 'TEST CA') as id", [CA_KEY]);
+    const serialB = "2".repeat(32);
+    await c.query(
+      "select public.aether_record_certificate($1,$2,$3,'DEV-B','node',$4::bigint,$5::bigint,$6)",
+      [serialB, ca[0].id, DEV_B, Date.now() - 60_000, Date.now() + 3_600_000, "cd"],
+    );
+    const { rows: before } = await c.query("select status from public.aether_certificate_status($1)", [serialB]);
+    assert.equal(before[0].status, "valid");
+
+    const { rows: n } = await c.query("select public.aether_revoke_device($1, 'lost') as n", [DEV_B]);
+    assert.equal(n[0].n, 1);
+    const { rows: after } = await c.query("select status, revoke_reason from public.aether_certificate_status($1)", [serialB]);
+    assert.equal(after[0].status, "revoked");
+    assert.equal(after[0].revoke_reason, "lost");
+
+    await assert.rejects(
+      c.query(
+        "select public.aether_record_certificate($1,$2,$3,'DEV-B','node',$4::bigint,$5::bigint,$6)",
+        ["3".repeat(32), ca[0].id, DEV_B, Date.now(), Date.now() + 3_600_000, "ef"],
+      ),
+      /revoked/,
+    );
+  });
+});
+
+test("a device revoked by row update is also reported revoked (no bypass)", skip, async () => {
+  const serial = "4".repeat(32);
+  await as("service_role", async (c) => {
+    const { rows: ca } = await c.query("select public.aether_register_ca($1, 'TEST CA') as id", [CA_KEY]);
+    const dev = key(0xdd);
+    await c.query(
+      "select public.aether_record_certificate($1,$2,$3,'DEV-D','node',$4::bigint,$5::bigint,$6)",
+      [serial, ca[0].id, dev, Date.now() - 60_000, Date.now() + 3_600_000, "01"],
+    );
+  });
+  await admin.query("update aether.devices set revoked_at = now() where public_key = decode($1, 'hex')", [key(0xdd)]);
+  await as("service_role", async (c) => {
+    const { rows } = await c.query("select status from public.aether_certificate_status($1)", [serial]);
+    assert.equal(rows[0].status, "revoked");
+  });
+});
+
+test("revoke_certificate is one-shot and unknown serials report unknown", skip, async () => {
+  await as("service_role", async (c) => {
+    const { rows } = await c.query("select public.aether_revoke_certificate('2'::text || repeat('2', 31), 'again') as ok");
+    assert.equal(rows[0].ok, false);
+    const { rows: u } = await c.query("select status from public.aether_certificate_status($1)", ["f".repeat(32)]);
+    assert.equal(u[0].status, "unknown");
+  });
+});
+
+test("check constraints reject malformed keys and profiles", skip, async () => {
+  await as("service_role", async (c) => {
+    await assert.rejects(c.query("select public.aether_register_ca('abcd', 'bad key')"), /check|octet|constraint/i);
+    const { rows: ca } = await c.query("select public.aether_register_ca($1, 'TEST CA') as id", [CA_KEY]);
+    await assert.rejects(
+      c.query(
+        "select public.aether_record_certificate($1,$2,$3,'X','superuser',$4::bigint,$5::bigint,'00')",
+        ["5".repeat(32), ca[0].id, key(0xee), Date.now(), Date.now() + 1000],
+      ),
+      /profile|check/i,
+    );
+  });
+});
+
+
+test("a retired certificate authority issues nothing new, and retiring is one-shot", skip, async () => {
+  const CA_OLD = key(0xcb);
+  await as("service_role", async (c) => {
+    const { rows: ca } = await c.query("select public.aether_register_ca($1, 'OLD CA') as id", [CA_OLD]);
+    const { rows: first } = await c.query("select public.aether_retire_ca($1) as ok", [ca[0].id]);
+    assert.equal(first[0].ok, true);
+    const { rows: again } = await c.query("select public.aether_retire_ca($1) as ok", [ca[0].id]);
+    assert.equal(again[0].ok, false);
+    const { rows: unknown } = await c.query("select public.aether_retire_ca($1) as ok", ["0".repeat(16)]);
+    assert.equal(unknown[0].ok, false);
+    await assert.rejects(
+      c.query(
+        "select public.aether_record_certificate($1,$2,$3,'LATE','node',$4::bigint,$5::bigint,'00')",
+        ["6".repeat(32), ca[0].id, key(0xef), Date.now(), Date.now() + 1000],
+      ),
+      /retired/,
+    );
+  });
+});
+
+test("a certificate issued before its CA was retired keeps its status", skip, async () => {
+  const CA_KEEP = key(0xcc);
+  const serial = "7".repeat(32);
+  await as("service_role", async (c) => {
+    const { rows: ca } = await c.query("select public.aether_register_ca($1, 'KEEP CA') as id", [CA_KEEP]);
+    await c.query(
+      "select public.aether_record_certificate($1,$2,$3,'KEEP','node',$4::bigint,$5::bigint,'ab')",
+      [serial, ca[0].id, key(0xf1), Date.now() - 60_000, Date.now() + 3_600_000],
+    );
+    await c.query("select public.aether_retire_ca($1)", [ca[0].id]);
+    const { rows } = await c.query("select status from public.aether_certificate_status($1)", [serial]);
+    assert.equal(rows[0].status, "valid");
+  });
+});

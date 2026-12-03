@@ -16,6 +16,8 @@
 //! aether-ca register-ca --key ca.key --label "Org CA"               # records an existing CA
 //! aether-ca sign        ... --register                              # records cert + enrols device
 //! aether-ca revoke      --serial <32 hex> [--reason TEXT]
+//! aether-ca revoke-device --device <64 hex> [--reason TEXT]   # the key and all its certificates
+//! aether-ca retire-ca   --key ca.key                          # this CA issues nothing new
 //! aether-ca status      --serial <32 hex>                           # valid|revoked|expired|unknown
 //! aether-ca verify      ... --online                                # also fails if revoked
 //! ```
@@ -195,7 +197,7 @@ fn cert_json(c: &DeviceCertificate, extra: &str) -> String {
 }
 
 fn run(args: &[String]) -> Result<String, String> {
-    let cmd = args.first().ok_or("usage: aether-ca [--geo on|off|status] init|sign|verify|info|register-ca|revoke|status|snapshot [flags]")?;
+    let cmd = args.first().ok_or("usage: aether-ca [--geo on|off|status] init|sign|verify|info|register-ca|revoke|revoke-device|retire-ca|status|snapshot [flags]")?;
     let mut flags = HashMap::new();
     let mut it = args[1..].iter();
     while let Some(k) = it.next() {
@@ -279,6 +281,30 @@ fn run(args: &[String]) -> Result<String, String> {
                 return Err(format!("{serial} is unknown or already revoked"));
             }
             Ok(format!("{{\"revoked\":true,\"serial\":{}}}", json_str(&serial)))
+        }
+        "revoke-device" => {
+            // Revokes the device's key: every certificate bound to it stops verifying online, and
+            // no new certificate can be issued for it.
+            let device = need("device")?;
+            if device.len() != 64 || !device.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("--device expects the 64 hex characters of the device key".into());
+            }
+            let reason = flags.get("reason").map(|r| json_str(r)).unwrap_or_else(|| "null".into());
+            let body = format!("{{\"p_public_key_hex\":{},\"p_reason\":{reason}}}", json_str(&device.to_ascii_lowercase()));
+            let n: u64 = registry::rpc("aether_revoke_device", &body)?
+                .trim()
+                .parse()
+                .map_err(|_| "registry returned an unexpected answer to aether_revoke_device".to_owned())?;
+            Ok(format!("{{\"revoked\":true,\"device\":{},\"certificates_revoked\":{n}}}", json_str(&device.to_ascii_lowercase())))
+        }
+        "retire-ca" => {
+            // Stops this CA issuing new certificates. Certificates it already issued keep their status.
+            let ca = load_ca(&need("key")?)?;
+            let body = format!("{{\"p_key_id\":{}}}", json_str(&ca.key_id()));
+            if registry::rpc("aether_retire_ca", &body)?.trim() != "true" {
+                return Err(format!("CA {} is unknown or already retired", ca.key_id()));
+            }
+            Ok(format!("{{\"retired\":true,\"ca_key_id\":{}}}", json_str(&ca.key_id())))
         }
         "status" => Ok(registry_status(&need("serial")?)?.1),
         "info" => {

@@ -14,3 +14,4 @@ web/bridge/node_modules/
 .cloudflare/
 # v2fly geo datasets from `cargo run --bin fetch-geo`. Never commit the binaries.
 data/geo/
+supabase/tests/node_modules/
