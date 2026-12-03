@@ -28,7 +28,7 @@ permissions:
 jobs:
   gate:
     name: auto-deploy gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
       go: ${{ steps.gate.outputs.go }}
     steps:
@@ -58,7 +58,7 @@ jobs:
     name: auto-deploy
     needs: gate
     if: needs.gate.outputs.go == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     environment: production
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

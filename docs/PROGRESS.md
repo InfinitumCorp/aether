@@ -26,18 +26,29 @@ screen, setting and behaviour is kept. No backend contract (`core/`, `supabase/`
 | Settings (safety number / lock, mesh-link status, remote revoke) | `ui/Screens.kt` Settings | reachable from `tab_settings` |
 | Web client (WASM core, bridge) | `web/app/` | unchanged; `inbound-kind.test.mjs` |
 
-## Ship checklist
 
-**Verified in this session**
-- [x] Android main code compiles with the bottom bar (`:app:compileDebugKotlin`, 3 Dec 2026)
-- [ ] `FabricNavTest` passes under `./gradlew :app:testDebugUnitTest`: NOT VERIFIED locally. Gradle cannot download `androidx.test` artifacts on this PC (TLS `bad_record_mac`); CI or another machine must run it.
-- [x] Web `layout.test.mjs` and `inbound-kind.test.mjs` pass (`node --test`)
+## Ship checklist (updated 3 Dec 2026, 12-hour build)
 
-**Still open**
-- [ ] Full Android unit test run and `lint` on a clean checkout
-- [ ] Web tests: `node --test web/app/inbound-kind.test.mjs`
-- [ ] Web layout pass against the same six-area structure
-- [ ] Release bundle and CI on the branch
+Release notes: see `RELEASE-NOTES.md`.
 
-**Needs William (see `C:\Users\1\Documents\GitHub\_WILLIAM-6H-QUEUE.md`)**
-- Merge of this branch and any deploy. Nothing here is merged or deployed by the build.
+**Verified on this PC (3 Dec 2026)**
+- [x] Android main code compiles (`:app:compileDebugKotlin`), with the bottom bar and the env-based release signing.
+- [x] Gradle configuration with the new signing block works (`:app:tasks --all`).
+- [x] Web layout and inbound-kind tests pass (`node --test web/app/*.test.mjs`).
+- [x] Bridge: `ws` 8.23.1; `npm audit --omit=dev` reports 0 vulnerabilities; `bridge.mjs` parses.
+- [x] No keystores, `.env` files or key material tracked in git (`git ls-files` and a pattern scan).
+- [x] Standing CI rule applied: Linux jobs use `vars.CI_RUNNER || 'ubuntu-latest'`.
+
+**Not verified here (environment limits)**
+- [ ] `FabricNavTest` and all Android unit tests: `androidx.test` artifacts cannot be downloaded on this PC (TLS error). The `test-android` CI job runs them; first run on the branch still to be checked.
+- [ ] Rust core `cargo test`: the local GNU toolchain has no `dlltool`. `test-foundation` and `test-tak` run it on ubuntu.
+- [ ] Android lint and release bundle (`assembleRelease`), which also needs the cross-compiled Rust core.
+
+**Feature checklist for the layout pass**
+- [x] Talk, Maps, Field, eidetic, Numbers, Settings are all reachable from the bottom bar (`FabricNavTest` asserts the six tabs).
+- [ ] Per-screen walkthrough on a device or emulator: NOT done (no device attached in this session). The web layout is covered by `layout.test.mjs` only.
+
+**Needs William (see `_WILLIAM-6H-QUEUE.md`)**
+- [ ] Set repo secrets/variables for release signing (`AETHER_RELEASE_*`) once an upload keystore exists. Never commit it.
+- [ ] Decide on the auto-deploy cron (every 30 min on main) against the CI-minutes rule.
+- [ ] Merge of this branch and any deploy. Nothing here is merged or deployed by the build.

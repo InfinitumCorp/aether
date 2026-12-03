@@ -24,10 +24,25 @@ android {
         ndk { abiFilters += abis }
     }
 
+    // Release signing comes from the environment only; no keystore or password is kept in git.
+    // Without AETHER_RELEASE_KEYSTORE the release build falls back to the debug key, which is
+    // fine for local testing but must not be shipped to a store.
+    val releaseKeystore: String? = System.getenv("AETHER_RELEASE_KEYSTORE")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("AETHER_RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("AETHER_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("AETHER_RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 
