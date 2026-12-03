@@ -1284,7 +1284,11 @@ private fun Diagnostics(node: AetherNode, keyBacking: String, scratchDir: File, 
             SpecRow("ÆTHER Talk™ session", "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s + ML-KEM-768 (v1 fallback)")
             SpecRow("ÆTHER Vault™", "XChaCha20-Poly1305")
             SpecRow("Transport", "Wi-Fi / LAN (mesh, radio: planned)")
-            Section(2, "Self-test")
+            Section(2, "Device certificate")
+            DeviceCertificate(node)
+            Section(3, "Geo routing")
+            GeoRouting(node)
+            Section(4, "Self-test")
             val r = results
             if (r == null) {
                 Box(Modifier.padding(vertical = 16.dp)) { CircularProgressIndicator(color = Ink, strokeWidth = 1.5.dp) }
@@ -1310,10 +1314,6 @@ private fun Diagnostics(node: AetherNode, keyBacking: String, scratchDir: File, 
                     modifier = Modifier.testTag("selftest_summary"),
                 )
             }
-            Section(3, "Device certificate")
-            DeviceCertificate(node)
-            Section(4, "Geo routing")
-            GeoRouting(node)
             Spacer(Modifier.height(40.dp))
         }
     }

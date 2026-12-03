@@ -52,3 +52,8 @@ Release notes: see `RELEASE-NOTES.md`.
 - [ ] Set repo secrets/variables for release signing (`AETHER_RELEASE_*`) once an upload keystore exists. Never commit it.
 - [ ] Decide on the auto-deploy cron (every 30 min on main) against the CI-minutes rule.
 - [ ] Merge of this branch and any deploy. Nothing here is merged or deployed by the build.
+
+## Session log addendum (3 Dec 2026, 08:xx MSK)
+
+- **Settings order (Android).** Settings now reads in this order: 1 Security architecture, 2 Device certificate,
+  3 Geo routing, 4 Self-test. Only the order changed; every section and check is still present.
