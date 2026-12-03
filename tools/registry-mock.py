@@ -1,8 +1,8 @@
 """Local stand-in for the Supabase certificate registry, for testing `aether-ca` without the
 service-role key.
 
-Answers the four RPCs from supabase/migrations/20261108130000_aether_registry_functions.sql
-the way PostgREST does (same paths, parameter names, JSON shapes and error codes), keeps state
+Answers the registry RPCs from supabase/migrations/20261108130000_aether_registry_functions.sql
+and 20261203120000_aether_device_revocation.sql (and 20261203130000 for issuance) the way PostgREST does (same paths, parameter names, JSON shapes and error codes), keeps state
 in memory, and enforces the auth rule the real project has: an `apikey` header is required, and
 `Authorization: Bearer` is accepted only for JWT-style keys.
 
