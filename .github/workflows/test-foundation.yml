@@ -13,6 +13,7 @@ jobs:
         with:
           node-version: 22
       - run: cargo test --manifest-path core/Cargo.toml
+      - run: rustup component add clippy && cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
       - run: 'cargo test --manifest-path core/Cargo.toml -- tak::'
       - run: cargo test --manifest-path web/wasm/Cargo.toml
       - run: node --test web/app/inbound-kind.test.mjs
