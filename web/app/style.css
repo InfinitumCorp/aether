@@ -28,6 +28,7 @@ input { border: 1px solid var(--ink); padding: 14px; color: var(--ink); backgrou
 .btn-primary:disabled { background: var(--line); border-color: var(--line); cursor: default; }
 .status { min-height: 1.5em; margin: 0; }
 .status.err { color: var(--ink); border-left: 2px solid var(--ink); padding-left: 10px; }
+.status[hidden] { display: none; }
 
 .rows { list-style: none; padding: 0; margin: 0; }
 .rows li { border-bottom: 1px solid var(--line); }

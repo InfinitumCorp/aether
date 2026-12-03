@@ -52,6 +52,16 @@ test('Connect is disabled while dialling and re-enabled when the attempt ends', 
   assert.match(handler, /finally \{\s*submit\.disabled = false;/);
 });
 
+test('errors show in one inline status line, not blocking alert() dialogs', () => {
+  assert.doesNotMatch(js, /\balert\(/);
+  assert.match(html, /<p id="app-status" class="status" role="status" hidden><\/p>/);
+  assert.match(js, /function notify\(msg\) \{/);
+  // Every view change clears the line, so a stale error never survives navigation.
+  const showFn = js.slice(js.indexOf('function show(v)'), js.indexOf('// One inline status line'));
+  assert.match(showFn, /notify\(''\);/);
+  assert.match(readFileSync(join(here, 'style.css'), 'utf8'), /\.status\[hidden\] \{ display: none; \}/);
+});
+
 test('Talk empty state keeps its hint and offers a button that opens Connect', () => {
   const empty = html.slice(html.indexOf('id="convos-empty"'), html.indexOf('</div>', html.indexOf('id="convos-empty"')));
   assert.match(empty, /class="hint">No conversations yet/);

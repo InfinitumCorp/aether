@@ -110,3 +110,13 @@ Release notes: see `RELEASE-NOTES.md`.
 - **Feature checklist unchanged.** No screen, setting or security behaviour was removed or moved in this pass.
 - **Still open for ship:** Android unit tests and `assembleRelease` (environment limit, see above); per-screen device
   walkthrough; Dependabot `zip` fix (needs a `core/` change, owned by the MIL backend loop).
+
+## Session log addendum (3 Dec 2026, web error-state pass)
+
+- **Inline errors (web).** The six `alert()` dialogs in the web client (Drop key, Talk key-drop link, send,
+  safety-number check, reconnect and Drop failures) now show in one inline status line at the top of the
+  main area (`#app-status`, `role="status"`). Each view change clears it. Same messages, nothing removed.
+- **Tests.** `node --test web/app/*.test.mjs` passes 9 of 9, including `errors show in one inline status line`.
+- **Feature checklist unchanged.** No screen, setting or security behaviour was removed or moved.
+- **Still open for ship:** Android unit tests and `assembleRelease` (environment limit, see above); per-screen
+  device walkthrough; Dependabot `zip` fix (`core/`, owned by the MIL backend loop).

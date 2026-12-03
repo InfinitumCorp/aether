@@ -65,7 +65,17 @@ function show(v) {
   if (v === 'home') renderHome();
   if (v === 'about') { renderDiag(); renderCerts(); renderGeo(); }
   if (v === 'connect') $('c-bridge').value = bridgeUrl();
+  notify('');
   window.scrollTo(0, 0);
+}
+
+// One inline status line for errors and notices, shown instead of blocking browser dialogs.
+// Every view change clears it, so a stale message never survives navigation.
+function notify(msg) {
+  const s = $('app-status');
+  s.textContent = msg || '';
+  s.className = msg ? 'status err' : 'status';
+  s.hidden = !msg;
 }
 document.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', (e) => {
   e.preventDefault();
@@ -274,8 +284,8 @@ function renderDrop(li, m) {
         return;
       }
       const addr = contacts[key].addr;
-      if (!addr) return alert('No address in this drop. Use Connect + with the node address.');
-      try { await dial(addr, { expectKey: key }); openChat(key); } catch (e) { alert(e.message); }
+      if (!addr) return notify('No address in this drop. Use Connect + with the node address.');
+      try { await dial(addr, { expectKey: key }); openChat(key); } catch (e) { notify(e.message); }
     });
     li.append(b);
   }
@@ -285,20 +295,20 @@ $('f-send').addEventListener('submit', (e) => {
   e.preventDefault();
   const t = $('send-text').value.trim();
   if (!t) return;
-  try { send(current, KIND.TEXT, t); $('send-text').value = ''; } catch (err) { alert(err.message); }
+  try { send(current, KIND.TEXT, t); $('send-text').value = ''; } catch (err) { notify(err.message); }
 });
 
 $('chat-verify').addEventListener('click', () => {
   const l = links.get(current);
   const box = $('chat-verify-box');
-  if (!l) { alert('Connect first to compute the safety number.'); return; }
+  if (!l) { notify('Connect first to compute the safety number.'); return; }
   $('chat-safety').textContent = l.session.safetyNumber(me.identity);
   box.hidden = !box.hidden;
 });
 $('chat-mark').addEventListener('click', () => { contacts[current].verified = true; saveContacts(); $('chat-verify-box').hidden = true; renderChat(); });
 $('chat-reconnect').addEventListener('click', async () => {
   const c = contacts[current];
-  try { await dial(c.addr, { expectKey: current, expectNumber: c.number }); } catch (e) { alert(e.message); }
+  try { await dial(c.addr, { expectKey: current, expectNumber: c.number }); } catch (e) { notify(e.message); }
 });
 
 $('chat-drop').addEventListener('click', () => { $('drop-code').value = core.suggestCodename(); $('dlg-drop').showModal(); });
@@ -308,7 +318,7 @@ $('dlg-drop').addEventListener('close', () => {
   try {
     const body = core.encodeKeyDrop($('drop-code').value.trim(), me.name, me.identity.publicKey(), '');
     send(current, KIND.DROP, body);
-  } catch (e) { alert(e.message); }
+  } catch (e) { notify(e.message); }
 });
 
 // ---- connect --------------------------------------------------------------------------------
