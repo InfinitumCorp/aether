@@ -471,7 +471,13 @@ private fun Home(node: AetherNode, onOpenChat: (String) -> Unit, onDiagnostics: 
             }
             // Conversations first (chat list, as in FabriC++); nearby nodes follow. Same items, new order.
             item { Section(1, "ÆTHER Talk™ · conversations") }
-            if (contacts.isEmpty()) item { Hint("Connect to a nearby node, or enter an address with Connect +.") }
+            if (contacts.isEmpty()) item {
+                // Empty state: same hint as before, plus a button that opens the same Connect dialog as the top bar.
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("talk_empty")) {
+                    Hint("Connect to a nearby node, or enter an address with Connect +.")
+                    PrimaryButton("Connect +", enabled = true, tag = "talk_empty_connect") { showConnect = true }
+                }
+            }
             items(contacts.values.toList(), key = { it.convo }) { c ->
                 val last = messages.lastOrNull { it.convo == c.convo }
                 val st = states[c.convo] ?: LinkState.OFFLINE

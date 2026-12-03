@@ -73,6 +73,18 @@ Release notes: see `RELEASE-NOTES.md`.
   (section 2), as a messenger does. Same items and same empty hints; only the order changed.
   `:app:compileDebugKotlin` passes on this change (`gradlew --offline`, exit 0).
 
+## Session log addendum (3 Dec 2026, 09:xx MSK onward): empty states and wiring tests
+
+- **Talk empty state (Android).** When there are no conversations, the Talk list still shows the same hint, and now
+  also a `Connect +` button (tag `talk_empty_connect`) that opens the same Connect dialog as the top bar. Web already
+  had this button (`convos-connect`), so the two clients match.
+- **Web wiring tests.** `web/app/wiring.test.mjs` (17 checks) fails if the script looks up an element id that the
+  markup does not define, if a `data-nav` target has no view, or if any checklist feature (enrollment, Connect,
+  Talk, verify, drop key, device certificate, geo routing, self-test, wipe, footer) is missing from the page.
+  `node --test web/app/*.test.mjs`: 30 of 30 pass.
+- **Not covered by a test yet:** the Android Talk empty-state button needs a device or emulator walkthrough.
+  `FabricNavTest` covers the bottom bar only.
+
 ## Security note (GitHub, 3 Dec 2026)
 
 - Pushing the branch, GitHub reported 6 Dependabot alerts on the default branch (2 critical, 2 high, 2 moderate).
