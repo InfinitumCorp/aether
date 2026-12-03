@@ -56,3 +56,16 @@ See `C:\Users\1\Documents\GitHub\_WILLIAM-6H-QUEUE.md` for the lines that were w
 
 - Apply the migrations to the live Supabase project. Not done: no `supabase db push` without approval.
 - Decide whether devices should check revocation during the handshake. Today only `aether-ca verify --online` does.
+
+## 512-bit encryption (3 Dec 2026)
+
+| Item | State |
+|---|---|
+| `aether-enc-v2` primitive (`core/src/cascade.rs`) | Built and tested: 64-byte master key, HKDF-SHA-512 per-object keys, AES-256-GCM then ChaCha20-Poly1305, fresh nonces, both tags verified. 8 tests (round trip, every bit flip fails, wrong key/context fails, nonce and salt uniqueness) |
+| Vault data migration to v2 | Not done. The vault is still XChaCha20-Poly1305 (`AETHERV1`). Plan: migrate on write, with a reader that accepts both versions |
+| AETHER Talk, mesh frames, Vault in Android/web | Not done. Android and web UIs are out of scope for this backend build |
+| Hybrid X448 + ML-KEM-1024 key agreement | Not started. Needs the X448 and ML-KEM-1024 crates added and reviewed |
+| Double ratchet with HKDF-SHA-512 chains | Not started |
+| Key directory via Cumulus ID | Not started; needs the Cumulus ID service contract |
+
+Claim wording: "512-bit key material (AES-256-GCM + ChaCha20-Poly1305 cascade, HKDF-SHA-512)". Never "AES-512".
