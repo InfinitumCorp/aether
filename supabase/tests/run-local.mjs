@@ -54,7 +54,18 @@ try {
     pg.stop().catch(() => {}),
     new Promise((r) => setTimeout(r, 20000)),
   ]);
-  rmSync(dataDir, { recursive: true, force: true });
+  // On Windows the server can keep files open for a moment after stop(). Retry, then warn
+  // without failing the run: the data directory is in the OS temp folder and is harmless.
+  let removed = false;
+  for (let attempt = 0; attempt < 5 && !removed; attempt++) {
+    try {
+      rmSync(dataDir, { recursive: true, force: true });
+      removed = true;
+    } catch {
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  if (!removed) console.warn(`run-local: could not delete ${dataDir}; remove it by hand`);
 }
 if (failure) console.error(failure);
 process.exit(failure ? 1 : code);
