@@ -116,7 +116,8 @@ Status (3 Dec 2026):
 |---|---|---|
 | Cascade primitive | `core/src/cascade.rs` | Built, tested (round trip, every bit flip, wrong key/context, nonce and salt uniqueness) |
 | Vault v2 | `core/src/vault_v2.rs` | Built, tested (round trip, bit flips, reorder, torn tail, wrong key, v1 refused, migration with verification) |
-| Hybrid key agreement | `core/src/hybrid.rs` | X448 + ML-KEM-1024, combined with HKDF-SHA-512 over a transcript binding. Tested. X25519 fallback not built (see open items) |
+| Hybrid key agreement | `core/src/hybrid.rs` | X448 + ML-KEM-1024, combined with HKDF-SHA-512 over a transcript binding. Tested |
+| Classical fallbacks | `core/src/classical.rs` | X448-only (platform without ML-KEM) and X25519 (platform without X448), each with its own HKDF-SHA-512 label and transcript binding. Tested: round trip, wrong recipient, low-order peer refused, suite domain separation. Not yet wired into the message format: a suite field must be negotiated so a PQ-capable peer is never downgraded (see open items) |
 | Message format `aether-msg-v2` | `core/src/msg.rs` | Hybrid capsule, cascade body, Ed25519 signature by sender. Tested (wrong recipient, wrong sender, tampering, AAD binding, no plaintext in stored bytes) |
 | Double ratchet | `core/src/ratchet.rs` | HKDF-SHA-512 chains, X448 DH ratchet, skipped keys up to 100, rollback on failed decrypt. Tested |
 | Group epochs | `core/src/group.rs` | HKDF-SHA-512 epoch keys; re-key to remaining members only. Tested |
@@ -127,7 +128,7 @@ Status (3 Dec 2026):
 Honest scope: the claim is "512-bit key material (AES-256-GCM + ChaCha20-Poly1305 cascade, HKDF-SHA-512)".
 Nothing here is "AES-512" and nothing has been independently reviewed or validated (FIPS or otherwise).
 
-Open items: X25519 fallback for devices without X448; Cumulus ID binding for the key directory subject;
+Open items: wire the classical fallbacks into the message format with a negotiated suite field; Cumulus ID binding for the key directory subject;
 Android and web migration to v2; device-side revocation checks in the ratchet and group paths.
 
 
