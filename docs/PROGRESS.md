@@ -120,3 +120,23 @@ Release notes: see `RELEASE-NOTES.md`.
 - **Feature checklist unchanged.** No screen, setting or security behaviour was removed or moved.
 - **Still open for ship:** Android unit tests and `assembleRelease` (environment limit, see above); per-screen
   device walkthrough; Dependabot `zip` fix (`core/`, owned by the MIL backend loop).
+
+## Dependabot triage (3 Dec 2026, 09:09 MSK)
+
+Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
+
+| Alert | Severity | Manifest | First patched |
+|---|---|---|---|
+| #3 | critical | `core/Cargo.lock` | 9.0.5 |
+| #6 | critical | `web/wasm/Cargo.lock` | 9.0.5 |
+| #4 | high | `core/Cargo.lock` | 9.0.0 |
+| #7 | high | `web/wasm/Cargo.lock` | 9.0.0 |
+| #5 | medium | `core/Cargo.lock` | 9.0.0 |
+| #8 | medium | `web/wasm/Cargo.lock` | 9.0.0 |
+
+- The `web/wasm` lock only gets `zip` through the path dependency `aether-core`, and `core/Cargo.toml` pins
+  `zip = "=2.3.0"`. The fix therefore has to be made in `core/`, which belongs to the MIL backend loop
+  (`feat/aether-mil-backend-12h`). This branch does not change `core/`, so the alerts stay open here.
+- Action for the backend loop: bump `zip` in `core/Cargo.toml` to 9.0.5 (or a later 9.x), regenerate both
+  lockfiles, and run the core and wasm tests. Listed in `_WILLIAM-6H-QUEUE.md`.
+- `web/bridge`: `npm audit --omit=dev` reports 0 vulnerabilities (checked again 3 Dec 2026).
