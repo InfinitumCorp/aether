@@ -99,7 +99,7 @@ Still open, and needs William or a machine this build cannot reach:
 ## Session note (3 Dec 2026, 09:50 MSK)
 
 - Added `core/src/classical.rs`: X448-only and X25519 key agreement fallbacks. 7 tests pass; `cargo clippy --all-targets -D warnings` passes.
-- `supabase/tests` database suite runs locally again: 28 of 28 pass on embedded PostgreSQL (3 Dec 2026, 09:56 MSK).
+- `supabase/tests` database suite: 29 of 29 pass (3 Dec 2026, 10:20 MSK). Key directory now refuses a bundle whose fingerprint is not SHA-512(X448 || ML-KEM) (migration `20261203170000`). Earlier note: 28 of 28 pass on embedded PostgreSQL (3 Dec 2026, 09:56 MSK).
   The earlier "cannot bind 127.0.0.1" note is resolved. CI (`test-supabase.yml`) is still the check of record for the PR.
 - Re-checked the `unwrap`/`expect` calls in non-test core code: each one follows a length or range check or a
   validated input (`nav.rs` MGRS parsing, `ratchet.rs`, `msg.rs`, `mail.rs`, `hybrid.rs`). No panic is reachable

@@ -8,6 +8,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -347,10 +348,12 @@ test("an issuance in flight is revoked by a revoke that waits for it", skip, asy
 
 // ---- Key directory (public key bundles for end-to-end encrypted messages) ----
 const hexn = (n, bytes) => n.toString(16).padStart(2, "0").repeat(bytes);
-const BUNDLE_FP = hexn(0x51, 64);
 const BUNDLE_X448 = hexn(0x52, 56);
 const BUNDLE_KEM = hexn(0x53, 1568);
 const BUNDLE_SIGN = hexn(0x54, 32);
+// The directory fingerprint is SHA-512 over X448 || ML-KEM public keys (the client derives it the same way).
+const bundleFp = (x448, kem) => createHash("sha512").update(Buffer.from(x448 + kem, "hex")).digest("hex");
+const BUNDLE_FP = bundleFp(BUNDLE_X448, BUNDLE_KEM);
 
 test("key directory: service role publishes, re-publishes idempotently and fetches", skip, async () => {
   await as("service_role", async (c) => {
@@ -370,12 +373,24 @@ test("key directory: a fingerprint cannot be re-pointed at other keys", skip, as
   await as("service_role", async (c) => {
     await assert.rejects(
       c.query("select public.aether_publish_key_bundle('cumulus-subject-1', $1, $2, $3, $4)", [BUNDLE_FP, hexn(0x99, 56), BUNDLE_KEM, BUNDLE_SIGN]),
-      /different keys/,
+      /does not match the keys/,
     );
     await assert.rejects(
       c.query("select public.aether_publish_key_bundle('someone-else', $1, $2, $3, $4)", [BUNDLE_FP, BUNDLE_X448, BUNDLE_KEM, BUNDLE_SIGN]),
       /different keys/,
     );
+  });
+});
+
+test("key directory: a fingerprint not derived from the keys is refused (no squatting)", skip, async () => {
+  await as("service_role", async (c) => {
+    // A caller picks a fingerprint it does not own and tries to register its own keys under it.
+    await assert.rejects(
+      c.query("select public.aether_publish_key_bundle('squatter', $1, $2, $3, $4)", [hexn(0x98, 64), hexn(0x97, 56), BUNDLE_KEM, BUNDLE_SIGN]),
+      /does not match the keys/,
+    );
+    const { rows } = await c.query("select count(*)::int as n from aether.key_bundles where subject = 'squatter'");
+    assert.equal(rows[0].n, 0);
   });
 });
 
@@ -401,11 +416,11 @@ test("key directory: client roles cannot read the table or call its functions", 
 test("key directory: check constraints reject wrong key sizes", skip, async () => {
   await as("service_role", async (c) => {
     await assert.rejects(
-      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [hexn(0x61, 64), hexn(0x62, 55), BUNDLE_KEM, BUNDLE_SIGN]),
+      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [bundleFp(hexn(0x62, 55), BUNDLE_KEM), hexn(0x62, 55), BUNDLE_KEM, BUNDLE_SIGN]),
       /check constraint/,
     );
     await assert.rejects(
-      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [hexn(0x63, 64), BUNDLE_X448, BUNDLE_KEM, hexn(0x64, 31)]),
+      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [bundleFp(hexn(0x63, 56), BUNDLE_KEM), hexn(0x63, 56), BUNDLE_KEM, hexn(0x64, 31)]),
       /check constraint/,
     );
   });
@@ -525,8 +540,8 @@ test("relay: client roles cannot post, fetch, acknowledge, purge or read the tab
 
 test("key directory: rotation publishes a new bundle, the old one is revoked and only the new one is fetched", skip, async () => {
   const subject = "cumulus-rotation-subject";
-  const oldFp = hexn(0xc1, 64);
-  const newFp = hexn(0xc2, 64);
+  const oldFp = bundleFp(hexn(0xc3, 56), BUNDLE_KEM);
+  const newFp = bundleFp(hexn(0xc4, 56), BUNDLE_KEM);
   await as("service_role", async (c) => {
     await c.query("select public.aether_publish_key_bundle($1, $2, $3, $4, $5)", [subject, oldFp, hexn(0xc3, 56), BUNDLE_KEM, BUNDLE_SIGN]);
     // A second device or a rotated key is published under the same subject before the old one is revoked.
