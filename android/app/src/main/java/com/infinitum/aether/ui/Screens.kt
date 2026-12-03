@@ -199,7 +199,7 @@ internal fun BrandBar(
     backTag: String = "back",
     actions: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+    Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = GUTTER.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +421,8 @@ private fun Shell(node: AetherNode, keyBacking: () -> String, scratchDir: File, 
             if (Tabs.any { it.second == screen }) FabricBottomBar(screen) { screen = it }
         },
     ) { pad ->
-        Column(Modifier.padding(pad)) {
+        // Shell has no system-bar insets (contentWindowInsets = 0): every screen sits below the status bar here.
+        Column(Modifier.padding(pad).statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
                 when (val s = screen) {
                     Screen.Home -> Home(

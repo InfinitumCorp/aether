@@ -313,6 +313,16 @@ internal fun MapCanvas(
 
 // ---- drawing ------------------------------------------------------------------------------
 
+/**
+ * Draws text at a screen offset. Measures to a layout first and draws that layout, so no
+ * text-constraint is built from the canvas size (building one from a zero or unset size threw
+ * "maxWidth must be >= minWidth" on the Maps screen). Nothing is drawn on an empty canvas.
+ */
+internal fun DrawScope.measuredText(tm: TextMeasurer, text: String, at: Offset, style: TextStyle) {
+    if (size.width <= 0f || size.height <= 0f) return
+    drawText(tm.measure(text, style), topLeft = at)
+}
+
 /** Unrotated screen offset (the rotation is applied by the enclosing rotate block). */
 private fun flat(vp: MapViewport, ux: Double, uy: Double, w: Float, h: Float): Offset {
     val world = vp.worldPx
@@ -389,7 +399,7 @@ private fun DrawScope.drawGraticule(vp: MapViewport, w: Float, h: Float, tm: Tex
         drawLine(line, Offset(xs, top), Offset(xs, bottom), stroke)
         if (labels) {
             val norm = ((lon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
-            drawText(tm, fmtGrid(norm, step, 'E', 'W'), Offset(xs + 3 * density, 2 * density), style)
+            measuredText(tm, fmtGrid(norm, step, 'E', 'W'), Offset(xs + 3 * density, 2 * density), style)
         }
         lon += step
     }
@@ -403,7 +413,7 @@ private fun DrawScope.drawGraticule(vp: MapViewport, w: Float, h: Float, tm: Tex
         if (lat >= -MAX_LAT && lat <= MAX_LAT) {
             val y = flat(vp, 0.0, mercY(lat), w, h).y
             drawLine(line, Offset(left, y), Offset(right, y), stroke)
-            if (labels) drawText(tm, fmtGrid(lat, step, 'N', 'S'), Offset(3 * density, y + 2 * density), style)
+            if (labels) measuredText(tm, fmtGrid(lat, step, 'N', 'S'), Offset(3 * density, y + 2 * density), style)
         }
         lat += step
     }
@@ -607,5 +617,5 @@ private fun DrawScope.drawScaleBar(vp: MapViewport, h: Float, tm: TextMeasurer, 
     drawLine(Ink, Offset(x, y), Offset(x + px, y), 2f * density)
     drawLine(Ink, Offset(x, y - 5 * density), Offset(x, y), 2f * density)
     drawLine(Ink, Offset(x + px, y - 5 * density), Offset(x + px, y), 2f * density)
-    drawText(tm, fmtDistance(meters), Offset(x, y - 19 * density), TextStyle(fontSize = 10.sp, color = Ink, fontFamily = Mono))
+    measuredText(tm, fmtDistance(meters), Offset(x, y - 19 * density), TextStyle(fontSize = 10.sp, color = Ink, fontFamily = Mono))
 }

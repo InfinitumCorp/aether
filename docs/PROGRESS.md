@@ -175,3 +175,24 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
 - **Still open for ship:** Android layout changes on the feature checklist, the per-screen device walkthrough
   (no device attached), Android unit tests and `assembleRelease` (environment limits), and the Dependabot `zip`
   fix in `core/` (MIL backend loop).
+
+## Session addendum (3 Dec 2026, device walkthrough and Maps crash fix)
+
+- **Device walkthrough (TECNO KM4, Android 15, real device).** Debug build installed and walked through all six
+  bottom tabs: Talk, Maps, Field, eidetic, Numbers, Settings. Each tab opens its existing screen; no feature was
+  removed or moved.
+- **Crash fixed (Maps).** Opening Maps crashed the app with `IllegalArgumentException: maxWidth must be >= than
+  minWidth` in `MapsView.kt` `drawGraticule`: `drawText(textMeasurer, ...)` built a text constraint from the canvas
+  size. All map and elevation labels now go through `measuredText` (`MapsView.kt`): it measures to a layout and draws
+  that layout, and draws nothing on an empty canvas. Same labels, same positions.
+- **Status-bar overlap fixed (all tabs).** The shell uses `contentWindowInsets = 0`, so Maps, Field, eidetic and the
+  other non-header screens drew under the clock and signal icons. The shell now pads its content with
+  `statusBarsPadding()` (`Screens.kt`), and the duplicate padding in `BrandBar` was removed. Layout of the header
+  screens is unchanged.
+- **Verified after the fix:** `:app:assembleDebug` passes; `:app:testDebugUnitTest` passes 31 of 31
+  (CumulusIdTest 15, IdTokenVerifierTest 9, LogCidStoreTest 4, FabricNavTest 3); device screenshots show all six tabs
+  below the status bar.
+- **Not verified:** Android lint, `assembleRelease`, and the walkthrough of in-screen actions (chat, Connect dialog,
+  map layers, field capture). Those need a later pass.
+- **Seen on the device, not changed here (for William):** the Numbers tab shows a `PROVISION (TEST)` list with
+  Monthly and Yearly buttons. Needs a decision before a store build (see `_WILLIAM-6H-QUEUE.md`).
