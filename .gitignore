@@ -16,3 +16,12 @@ web/bridge/node_modules/
 data/geo/
 supabase/tests/node_modules/
 __pycache__/
+# Secrets: never commit environment files or signing keystores (public repo).
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
