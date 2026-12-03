@@ -5,6 +5,10 @@
   "description": "Local WebSocket-to-TCP frame relay so the ÆTHER browser app can reach mesh nodes. Forwards opaque Noise frames only.",
   "type": "module",
   "main": "bridge.mjs",
-  "scripts": { "start": "node bridge.mjs" },
-  "dependencies": { "ws": "8.21.0" }
+  "scripts": {
+    "start": "node bridge.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
+  }
 }
