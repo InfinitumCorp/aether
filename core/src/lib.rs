@@ -41,6 +41,7 @@ mod tak;
 mod vault;
 pub mod vault_v2;
 pub mod hybrid;
+pub mod mail;
 pub mod msg;
 pub mod ratchet;
 pub mod group;

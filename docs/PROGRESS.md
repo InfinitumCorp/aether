@@ -9,7 +9,7 @@ merges and deploys.
 
 | Area | State |
 |---|---|
-| `core/` security core | Builds; 146 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` |
+| `core/` security core | Builds; 153 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` |
 | Archive inspection (`core/src/tak.rs`) | Uses `zip` 9.x (was pinned to 2.3.0). Clears the Dependabot zip advisories once this branch is merged to `main` |
 | Certificate registry (`supabase/migrations`) | RLS on every table, service role only. Database suite: 28 tests pass on embedded PostgreSQL (`npm run test:local`); CI runs the same suite on PostgreSQL 17 |
 | Key directory (`aether.key_bundles`) | Public key bundles only; publish, idempotent re-publish, fingerprint cannot be re-pointed, revoke, client roles denied. Tested |
@@ -61,6 +61,7 @@ Never "AES-512". Nothing here has been independently reviewed or validated.
 | Hybrid key agreement (`core/src/hybrid.rs`) | X448 + ML-KEM-1024, combined with HKDF-SHA-512 over a transcript binding. Tested |
 | Message format `aether-msg-v2` (`core/src/msg.rs`) | Hybrid capsule, cascade body, Ed25519 signature by the sender. Tested: wrong recipient, wrong sender, tampering, AAD binding, no plaintext in stored bytes |
 | Double ratchet (`core/src/ratchet.rs`) | HKDF-SHA-512 chains, X448 DH ratchet, skipped keys up to 100, state unchanged on a failed decrypt. Tested |
+| Mail fan-out (`core/src/mail.rs`, `aether-mail-v1`) | One fresh 64-byte message key per message, sealed once with the cascade and wrapped to each device (sender's own devices included in the list) via hybrid X448 + ML-KEM-1024. Ed25519 over the envelope. Tested: every listed device opens, unlisted device refused, body stored once, fresh key and id per message, wrong sender, tamper and AAD binding, list size limits |
 | Group epochs (`core/src/group.rs`) | HKDF-SHA-512 epoch keys; re-key to the remaining members on membership change. Tested |
 | Key directory | See Status. Public keys only; the Cumulus ID subject is caller-supplied until the Cumulus ID contract exists |
 | Message relay | See Status. Ciphertext only |

@@ -17,6 +17,7 @@ William approves merges and deploys. Details and the ship checklist: [docs/PROGR
   (`aether.envelopes`), both with RLS and service-role-only functions.
 - `aether-ca revoke-device`, `retire-ca`, and `verify --snapshot`.
 - Keyed audit chain (HMAC-SHA256) in the core.
+- `aether-mail-v1` fan-out (`core/src/mail.rs`): one fresh message key per message, wrapped to each device, sender's own devices included.
 
 ### Changed
 - `zip` crate 2.3.0 → 9.x (archive inspection, non-wasm targets). Clears the Dependabot zip advisories
@@ -25,7 +26,7 @@ William approves merges and deploys. Details and the ship checklist: [docs/PROGR
 - Windows: the database test runner retries the temp-directory delete.
 
 ### Verified
-- `cargo test` (core): 146 unit tests and 6 `aether-ca` tests pass.
+- `cargo test` (core): 153 unit tests and 6 `aether-ca` tests pass.
 - `cargo clippy --all-targets -D warnings`: clean with and without `--features registry`.
 - `npm run test:local` (supabase/tests): 28 of 28 database tests pass on embedded PostgreSQL.
 
