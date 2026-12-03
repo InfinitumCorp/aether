@@ -211,3 +211,14 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
 - **Android:** `./gradlew --offline -q :app:compileDebugKotlin` exits 0 on this branch (no Kotlin errors).
 - **No UI, feature, or backend change in this pass.** Remaining layout-pass items are unchanged: per-screen
   in-app walkthrough, Android lint and `assembleRelease`, and the Rust core test on ubuntu CI.
+
+## Session addendum (3 Dec 2026, 20:36 MSK check, short window)
+
+- **Scope this pass:** documentation and baseline only. No Android or web UI code was changed, because the
+  remaining window before the 21:06 MSK mark was too short to build, test and device-check a layout change safely.
+- **Web tests:** `node --test *.test.mjs` in `web/app` passes 30 of 30 on this branch.
+- **Branch tracking:** this branch's upstream is `origin/main`. Push with an explicit refspec
+  (`git push origin HEAD:feat/aether-ui-fabric-style`) so nothing reaches `main`.
+- **Still open for ship (layout pass):** the per-screen walkthrough of the feature checklist on a device, the
+  Talk / Settings / Numbers grouping changes, Android lint and `assembleRelease`, and the Rust core `cargo test`
+  on CI. No feature, screen, setting or backend contract was removed or moved in this pass.
