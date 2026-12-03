@@ -57,3 +57,12 @@ Release notes: see `RELEASE-NOTES.md`.
 
 - **Settings order (Android).** Settings now reads in this order: 1 Security architecture, 2 Device certificate,
   3 Geo routing, 4 Self-test. Only the order changed; every section and check is still present.
+
+## Verification log (3 Dec 2026, later pass)
+
+- [x] `:app:compileDebugKotlin` succeeds on this branch (`BUILD SUCCESSFUL`, Gradle run with `--console=plain`).
+- [x] `node --test web/app/*.test.mjs` passes: 5 of 5 (inbound-kind and layout checks).
+- [ ] `:app:testDebugUnitTest` still cannot run here. `compileDebugUnitTestKotlin` fails while downloading
+      `androidx.test.ext:junit:1.1.5` and `androidx.test:annotation:1.0.1` from Google Maven (`gvt1.com`).
+      Same network limit as before, so `FabricNavTest` and the existing unit tests are unverified locally.
+      Queued for William in `_WILLIAM-6H-QUEUE.md`.
