@@ -33,6 +33,9 @@ container. Runs on `ubuntu-latest` unless the repo sets `CI_RUNNER`. No schedule
 ## Changes this session
 
 - Added migration `20261203120000_aether_device_revocation.sql` (revocation and CA retirement).
+- Added migration `20261203130000_aether_issue_row_locks.sql`: certificate issuance now takes the CA row
+  `FOR SHARE` and reads the device row from its own upsert, so a concurrent revoke or retire cannot slip
+  between the check and the insert. Verified by the 11 database tests; the race itself is not exercised by a concurrent test.
 - Database tests: `supabase/tests/registry.test.mjs` now creates `service_role` with `BYPASSRLS`,
   as Supabase does. Before this, every write through the service role was refused by RLS.
 - Added `supabase/tests/run-local.mjs` (`npm run test:local`) and `test-supabase.yml`.
