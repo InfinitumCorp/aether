@@ -13,7 +13,7 @@ merges and deploys.
 | Certificate registry (`supabase/migrations`) | RLS on every table, service role only; 11 database tests pass against PostgreSQL 18.7 locally and run in CI against PostgreSQL 17 |
 | Device revocation | `aether_revoke_device` revokes a device key and every certificate bound to it; `aether_certificate_status` reports `revoked` for a revoked device even if a row was changed directly; issuance for a revoked device is refused |
 | CA retirement | `aether_retire_ca` stops a CA issuing new certificates (existing ones keep their status); issuance under a retired CA is refused |
-| `aether-ca` CLI | New `revoke-device --device <64 hex>` and `retire-ca --key ca.key` (registry feature) |
+| `aether-ca` CLI | New `revoke-device --device <64 hex>` and `retire-ca --key ca.key` (registry feature); `verify --snapshot` for offline checks |
 | Local registry stand-in (`tools/registry-mock.py`) | Answers the same RPCs, including the two new ones and the refusal rules |
 | Edge functions | None exist yet. None are needed for the current registry |
 | End-user sign-in | No backend sign-in yet. When one is added it must use Cumulus ID only, with no Amazon Cognito and no app-local passcode |
@@ -40,6 +40,8 @@ container. Runs on `ubuntu-latest` unless the repo sets `CI_RUNNER`. No schedule
   as Supabase does. Before this, every write through the service role was refused by RLS.
 - Added `supabase/tests/run-local.mjs` (`npm run test:local`) and `test-supabase.yml`.
 - `aether-ca`: `revoke-device` and `retire-ca` commands.
+- `aether-ca verify --snapshot <file>`: offline check against a CA-signed revocation snapshot. Fails closed:
+  only `not revoked` passes; malformed, untrusted, badly signed or expired snapshots refuse the device. 1 new test.
 - `tools/registry-mock.py`: `aether_revoke_device` and `aether_retire_ca`.
 - `.gitignore`: `supabase/tests/node_modules/`.
 
