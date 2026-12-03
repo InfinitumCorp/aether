@@ -94,6 +94,25 @@ Revocation is checked by `aether-ca verify --online`, not yet by devices during 
 
 **Offline revocation snapshots.** `aether-ca snapshot` writes a raw `AETHER-CRL/1` file signed by the CA Ed25519 key with `verify_strict`. `revocation_status` answers whether a 16-byte serial is in that file. It does not replace `verify_device_certificate`. Devices do not load the file. A later switch would verify the certificate first and refuse every snapshot status other than not-revoked. The snapshot is not a FIPS validation and not an accreditation.
 
+## Encryption format `aether-enc-v2` (512-bit key material)
+
+There is no standard "AES-512" cipher, and this product does not claim one. The format is
+**512-bit key material (AES-256-GCM + ChaCha20-Poly1305 cascade, HKDF-SHA-512)**, implemented in
+`core/src/cascade.rs` from audited RustCrypto crates only:
+
+- A 64-byte master key per user, organization or unit, from the platform key store (never in git).
+- Each object gets a random 32-byte salt; two independent 256-bit keys are derived from the master with
+  HKDF-SHA-512, each with a distinct label (layer, purpose and context), so keys never repeat across
+  objects, purposes or units.
+- Inner layer AES-256-GCM, outer layer ChaCha20-Poly1305, each with a fresh random 96-bit nonce.
+- Blob: `0x02 ‖ salt[32] ‖ nonce_aes[12] ‖ nonce_chacha[12] ‖ ciphertext`. The header and caller AAD
+  are authenticated by both layers; both tags must verify before any plaintext is returned.
+- Tests cover round trip, every single-bit flip failing, wrong key, wrong purpose/context/AAD, and
+  nonce and salt uniqueness.
+
+Status: the primitive is built and tested. Not yet wired into the Vault, Talk or mesh framing; see
+PROGRESS.md for the migration plan.
+
 ## Storage (ÆTHER Vault™)
 
 `Vault` is an append-only file: `MAGIC ‖ vault_id ‖ key-check ‖ records`. Each record is

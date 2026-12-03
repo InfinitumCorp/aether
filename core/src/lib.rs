@@ -21,6 +21,7 @@ uniffi::setup_scaffolding!();
 
 mod audit;
 mod burner;
+pub mod cascade;
 mod devicecert;
 mod eidetic;
 mod envelope;
