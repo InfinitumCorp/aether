@@ -88,8 +88,9 @@ function renderHome() {
     const state = links.get(k)?.state || 'offline';
     const li = document.createElement('li');
     const b = document.createElement('button');
-    b.innerHTML = '<span><span class="name"></span><br><span class="meta"></span></span><span class="meta state"></span>';
+    b.innerHTML = '<span class="mark" aria-hidden="true"></span><span class="row-body"><span class="name"></span><br><span class="meta"></span></span><span class="meta state"></span>';
     b.querySelector('.name').textContent = c.codename ? `${c.name} · ${c.codename}` : c.name;
+    b.querySelector('.mark').textContent = (c.name || '?').trim().charAt(0).toUpperCase();
     b.querySelector('.meta').textContent = last ? (last.drop ? 'Key Drop' : last.body).slice(0, 80) : (c.number ? core.formatBurnerNumber(c.number) : showAddr(c.addr));
     b.querySelector('.state').textContent = (c.verified ? 'Verified · ' : '') + state;
     b.addEventListener('click', () => openChat(k));

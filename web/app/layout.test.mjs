@@ -36,6 +36,15 @@ test('the active tab is marked for assistive tech on every view change', () => {
   assert.match(js, /\.app-nav \[data-nav\]'\)\.forEach\(\(b\) => b\.setAttribute\('aria-pressed'/);
 });
 
+test('Talk list rows keep the square initial mark, name, last message and state in one row', () => {
+  assert.match(js, /b\.querySelector\('\.mark'\)\.textContent = \(c\.name \|\| '\?'\)\.trim\(\)\.charAt\(0\)\.toUpperCase\(\)/);
+  assert.match(js, /class="mark" aria-hidden="true"[\s\S]*class="row-body"[\s\S]*class="meta state"/);
+  assert.match(readFileSync(join(here, 'style.css'), 'utf8'), /\.rows \.mark \{[^}]*width: 40px/s);
+  // The list still opens the conversation and the empty hint is still wired.
+  assert.match(js, /b\.addEventListener\('click', \(\) => openChat\(k\)\)/);
+  assert.match(html, /id="convos-empty"/);
+});
+
 test('Connect is disabled while dialling and re-enabled when the attempt ends', () => {
   assert.match(html, /<button class="btn-primary" id="c-submit" type="submit">Connect \+<\/button>/);
   const handler = js.slice(js.indexOf("$('f-connect').addEventListener"));

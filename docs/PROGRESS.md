@@ -92,3 +92,12 @@ Release notes: see `RELEASE-NOTES.md`.
 - `core/Cargo.toml` pins `zip = "=2.3.0"` and `core/src/tak.rs` uses it. `core/` belongs to the MIL backend loop
   (`feat/aether-mil-backend-12h`), so this branch does not change it. The fix is a `core/` change: bump the pin to
   9.x, fix the API changes in `tak.rs`, and regenerate both lockfiles. Not done here; queued for William.
+
+## Session log addendum (3 Dec 2026, web Talk list pass)
+
+- **Talk list rows (web).** Each conversation row now opens with a square initial mark, then the name and last
+  message on one line (ellipsis, no wrap), then the verified/state label. Same items, same click-to-open, same
+  empty hint (`convos-empty`).
+- **Tests.** `node --test web/app/*.test.mjs` passes 7 of 7, including the new Talk row layout check.
+- **Android.** `:app:compileDebugKotlin` passes offline (`gradlew --offline`, exit 0) with no Kotlin change in
+  this pass. Unit tests still cannot run here (Google Maven download limit, see the verification log above).
