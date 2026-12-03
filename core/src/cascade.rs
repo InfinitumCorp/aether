@@ -72,13 +72,16 @@ fn info(layer: &[u8], purpose: &str, context: &[&[u8]]) -> Vec<u8> {
     out
 }
 
+/// The two independent 256-bit layer keys (inner AES-256-GCM, outer ChaCha20-Poly1305).
+type LayerKeys = (Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>);
+
 /// Derives the two independent layer keys for one object.
 fn layer_keys(
     master: &MasterKey,
     salt: &[u8],
     purpose: &str,
     context: &[&[u8]],
-) -> Result<(Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>), AetherError> {
+) -> Result<LayerKeys, AetherError> {
     let a = master.expand(salt, &info(b"aes-256-gcm", purpose, context))?;
     let b = master.expand(salt, &info(b"chacha20-poly1305", purpose, context))?;
     Ok((a, b))
