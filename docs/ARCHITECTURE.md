@@ -121,8 +121,8 @@ Status (3 Dec 2026):
 | Message format `aether-msg-v2` | `core/src/msg.rs` | Hybrid capsule, cascade body, Ed25519 signature by sender. Tested (wrong recipient, wrong sender, tampering, AAD binding, no plaintext in stored bytes) |
 | Double ratchet | `core/src/ratchet.rs` | HKDF-SHA-512 chains, X448 DH ratchet, skipped keys up to 100, rollback on failed decrypt. Tested |
 | Group epochs | `core/src/group.rs` | HKDF-SHA-512 epoch keys; re-key to remaining members only. Tested |
-| Key directory | `supabase/migrations/20261203150000_aether_key_directory.sql` | Public keys only, RLS on, service-role RPCs. Database tests pass locally |
-| Message relay | `supabase/migrations/20261203160000_aether_message_relay.sql` | Ciphertext-only mailbox keyed by bundle fingerprint: no plaintext column, fetch does not acknowledge, ack only for the owner, 1000 pending per recipient, 256 KiB per envelope, 14-day expiry. Service role only; recipient authentication (Cumulus ID) is not built yet |
+| Key directory | `supabase/migrations/20261203150000_aether_key_directory.sql`, fingerprint check in `20261203170000` | Public keys only, RLS on, service-role RPCs. A bundle's fingerprint must equal SHA-512(X448 ‖ ML-KEM) over its keys; the Ed25519 signing key is not yet covered by it (open item). Database tests pass locally |
+| Message relay | `supabase/migrations/20261203160000_aether_message_relay.sql`, quotas in `20261203180000` | Ciphertext-only mailbox keyed by bundle fingerprint: no plaintext column, fetch does not acknowledge, ack only for the owner, 256 KiB per envelope, 14-day expiry. Posts are serialized per mailbox with a transaction advisory lock, so the caps hold under concurrency. Caps: 1000 pending per mailbox and 200 pending from one sender in one mailbox (a routing hint, so a brake on flooding, not a defence against a forged sender). Service role only; recipient authentication (Cumulus ID) is not built yet |
 | Android and web clients | not changed | Still on v1 vault and the existing session protocol |
 
 Honest scope: the claim is "512-bit key material (AES-256-GCM + ChaCha20-Poly1305 cascade, HKDF-SHA-512)".

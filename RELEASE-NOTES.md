@@ -18,19 +18,23 @@ William approves merges and deploys. Details and the ship checklist: [docs/PROGR
 - `aether-ca revoke-device`, `retire-ca`, and `verify --snapshot`.
 - Keyed audit chain (HMAC-SHA256) in the core.
 - `aether-link-v2` mesh link frames (core, tested): cascade-sealed, per-channel HKDF-SHA-512 keys, replay window. Not yet wired into the transport.
-- Key directory refuses bundles whose fingerprint is not SHA-512(X448 || ML-KEM) (migration `20261203170000`). Database suite 29 of 29.
+- Key directory refuses bundles whose fingerprint is not SHA-512(X448 || ML-KEM) (migration `20261203170000`). Database suite 30 of 30.
 - `aether-mail-v1` fan-out (`core/src/mail.rs`): one fresh message key per message, wrapped to each device, sender's own devices included.
 
 ### Changed
+- Group epoch receive copies the root straight into a zeroizing buffer (no unzeroized stack copy of the
+  root), and a sealed root of the wrong length is refused by a test.
+- Relay quota: one sender may hold at most 200 pending envelopes in one mailbox (`20261203180000`); posts are
+  serialized per mailbox so the 1000-per-mailbox cap holds under concurrency.
 - `zip` crate 2.3.0 → 9.x (archive inspection, non-wasm targets). Clears the Dependabot zip advisories
   once merged to `main`.
 - `auto-deploy.yml` no longer runs on a schedule; it is a manual run only.
 - Windows: the database test runner retries the temp-directory delete.
 
 ### Verified
-- `cargo test` (core): 160 unit tests and 6 `aether-ca` tests pass (1 ignored).
+- `cargo test` (core): 169 unit tests and 6 `aether-ca` tests pass (1 ignored).
 - `cargo clippy --all-targets -D warnings`: clean with and without `--features registry`.
-- `npm run test:local` (supabase/tests): 28 of 28 database tests pass on embedded PostgreSQL.
+- `npm run test:local` (supabase/tests): 30 of 30 database tests pass on embedded PostgreSQL.
 
 ### Known gaps
 - Migrations are not applied to any live project.

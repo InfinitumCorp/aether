@@ -9,11 +9,11 @@ merges and deploys.
 
 | Area | State |
 |---|---|
-| `core/` security core | Builds; 160 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` (re-run 3 Dec 2026, 09:56 MSK) |
+| `core/` security core | Builds; 169 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` (re-run 3 Dec 2026, after the group epoch length test) |
 | Archive inspection (`core/src/tak.rs`) | Uses `zip` 9.x (was pinned to 2.3.0). Clears the Dependabot zip advisories once this branch is merged to `main` |
-| Certificate registry (`supabase/migrations`) | RLS on every table, service role only. Database suite: 28 tests pass on embedded PostgreSQL (`npm run test:local`); CI runs the same suite on PostgreSQL 17 |
+| Certificate registry (`supabase/migrations`) | RLS on every table, service role only. Database suite: 30 tests pass on embedded PostgreSQL (`npm run test:local`); CI runs the same suite on PostgreSQL 17 |
 | Key directory (`aether.key_bundles`) | Public key bundles only; publish, idempotent re-publish, fingerprint cannot be re-pointed, revoke, client roles denied. Tested |
-| Message relay (`aether.envelopes`) | Ciphertext-only mailbox: post (1000 pending per recipient, 256 KiB max), fetch without ack, ack for the owner only, purge of expired or long-acknowledged rows. Service role only. Tested |
+| Message relay (`aether.envelopes`) | Ciphertext-only mailbox: post (1000 pending per mailbox, 200 pending per sender in a mailbox, 256 KiB max, posts serialized per mailbox), fetch without ack, ack for the owner only, purge of expired or long-acknowledged rows. Service role only. Tested |
 | Device revocation | `aether_revoke_device` revokes a device key and every certificate bound to it; `aether_certificate_status` reports `revoked` for a revoked device even if a row was changed directly; issuance for a revoked device is refused |
 | CA retirement | `aether_retire_ca` stops a CA issuing new certificates (existing ones keep their status); issuance under a retired CA is refused |
 | `aether-ca` CLI | `revoke-device --device <64 hex>` and `retire-ca --key ca.key` (registry feature); `verify --snapshot` for offline checks |
@@ -84,7 +84,7 @@ These are written as one line each in `C:\Users\1\Documents\GitHub\_WILLIAM-6H-Q
 Done and verified on this branch:
 
 - [x] `cargo test` (core) and `cargo clippy -D warnings` with and without `registry`
-- [x] Database suite: 28 of 28 on embedded PostgreSQL 18.7
+- [x] Database suite: 30 of 30 on embedded PostgreSQL (re-run 3 Dec 2026, 10:57 MSK)
 - [x] No secrets in git (scan of tracked files found only documentation placeholders such as `sb_secret_mock`)
 - [x] Dependency fix that is not breaking: `zip` moved to 9.x
 - [x] No scheduled deploy; no merge, deploy or force-push performed
@@ -100,7 +100,7 @@ Still open, and needs William or a machine this build cannot reach:
 ## Session note (3 Dec 2026, 09:50 MSK)
 
 - Added `core/src/classical.rs`: X448-only and X25519 key agreement fallbacks. 7 tests pass; `cargo clippy --all-targets -D warnings` passes.
-- `supabase/tests` database suite: 29 of 29 pass (3 Dec 2026, 10:20 MSK). Key directory now refuses a bundle whose fingerprint is not SHA-512(X448 || ML-KEM) (migration `20261203170000`). Earlier note: 28 of 28 pass on embedded PostgreSQL (3 Dec 2026, 09:56 MSK).
+- `supabase/tests` database suite: 30 of 30 pass (3 Dec 2026, 10:57 MSK; 29 of 29 at 10:20 MSK before the relay sender-quota test was counted). Key directory now refuses a bundle whose fingerprint is not SHA-512(X448 || ML-KEM) (migration `20261203170000`). Earlier note: 28 of 28 pass on embedded PostgreSQL (3 Dec 2026, 09:56 MSK).
   The earlier "cannot bind 127.0.0.1" note is resolved. CI (`test-supabase.yml`) is still the check of record for the PR.
 - Re-checked the `unwrap`/`expect` calls in non-test core code: each one follows a length or range check or a
   validated input (`nav.rs` MGRS parsing, `ratchet.rs`, `msg.rs`, `mail.rs`, `hybrid.rs`). No panic is reachable

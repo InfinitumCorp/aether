@@ -73,8 +73,14 @@ impl GroupEpoch {
         sealed: &[u8],
     ) -> Result<Self, AetherError> {
         let pt = msg::open(keypair, sender, &aad(group_id, epoch), sealed)?;
-        let root: [u8; 64] = pt.as_slice().try_into().map_err(|_| AetherError::malformed("epoch root has the wrong length"))?;
-        Self::new(group_id, epoch, Zeroizing::new(root))
+        // Copy straight into a zeroizing buffer: a plain `[u8; 64]` local would leave an
+        // unzeroized copy of the root on the stack.
+        if pt.len() != 64 {
+            return Err(AetherError::malformed("epoch root has the wrong length"));
+        }
+        let mut root = Zeroizing::new([0u8; 64]);
+        root.copy_from_slice(&pt);
+        Self::new(group_id, epoch, root)
     }
 }
 
@@ -137,6 +143,15 @@ mod tests {
         assert_ne!(*removed_old.message_key(), *new.message_key());
         // The removed device cannot open the new distribution at all.
         assert!(GroupEpoch::receive(&removed, &s.verifying_key(), b"unit-7", 1, &new_sealed[0]).is_err());
+    }
+
+    #[test]
+    fn an_epoch_root_of_the_wrong_length_is_refused() {
+        let s = signer();
+        let a = HybridKeypair::generate();
+        // Correctly signed and bound to this group and epoch, but one byte short of a root.
+        let short = msg::seal(&s, a.public(), &aad(b"unit-7", 0), &[7u8; 63]).unwrap();
+        assert!(GroupEpoch::receive(&a, &s.verifying_key(), b"unit-7", 0, &short).is_err());
     }
 
     #[test]
