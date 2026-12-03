@@ -204,3 +204,10 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
   can be sent when the peer is online. No new actions; the send box is unchanged.
 - **Verified:** `:app:compileDebugKotlin` and `:app:testDebugUnitTest` pass (BUILD SUCCESSFUL, unit tests incl.
   FabricNavTest); `node --test web/app/*.test.mjs` passes 30 of 30.
+
+## Session addendum (3 Dec 2026, baseline re-verification)
+
+- **Web tests:** `node --test web/app/*.test.mjs` passes 30 of 30 on this branch.
+- **Android:** `./gradlew --offline -q :app:compileDebugKotlin` exits 0 on this branch (no Kotlin errors).
+- **No UI, feature, or backend change in this pass.** Remaining layout-pass items are unchanged: per-screen
+  in-app walkthrough, Android lint and `assembleRelease`, and the Rust core test on ubuntu CI.
