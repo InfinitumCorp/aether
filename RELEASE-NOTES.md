@@ -17,6 +17,8 @@ William approves merges and deploys. Details and the ship checklist: [docs/PROGR
   (`aether.envelopes`), both with RLS and service-role-only functions.
 - `aether-ca revoke-device`, `retire-ca`, and `verify --snapshot`.
 - Keyed audit chain (HMAC-SHA256) in the core.
+- `aether-link-v2` mesh link frames (core, tested): cascade-sealed, per-channel HKDF-SHA-512 keys, replay window. Not yet wired into the transport.
+- Key directory refuses bundles whose fingerprint is not SHA-512(X448 || ML-KEM) (migration `20261203170000`). Database suite 29 of 29.
 - `aether-mail-v1` fan-out (`core/src/mail.rs`): one fresh message key per message, wrapped to each device, sender's own devices included.
 
 ### Changed
