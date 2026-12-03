@@ -27,7 +27,7 @@ William approves merges and deploys. Details and the ship checklist: [docs/PROGR
 ### Verified
 - `cargo test` (core): 146 unit tests and 6 `aether-ca` tests pass.
 - `cargo clippy --all-targets -D warnings`: clean with and without `--features registry`.
-- `npm run test:local` (supabase/tests): 27 of 27 database tests pass on embedded PostgreSQL.
+- `npm run test:local` (supabase/tests): 28 of 28 database tests pass on embedded PostgreSQL.
 
 ### Known gaps
 - Migrations are not applied to any live project.

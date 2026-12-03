@@ -41,6 +41,10 @@ as $$
 declare
   fp bytea := decode(p_fingerprint_hex, 'hex');
 begin
+  -- A revoked bundle stays revoked: publishing it again, even with the same keys, is refused.
+  if exists (select 1 from aether.key_bundles b where b.fingerprint = fp and b.revoked_at is not null) then
+    raise exception 'fingerprint is revoked' using errcode = 'P0001';
+  end if;
   -- Re-publishing the same bundle is a no-op; a different bundle with the same fingerprint is
   -- refused, so a fingerprint can never be re-pointed at other keys.
   insert into aether.key_bundles (fingerprint, subject, x448_public, kem_public, sign_public)

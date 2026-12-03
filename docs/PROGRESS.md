@@ -11,7 +11,7 @@ merges and deploys.
 |---|---|
 | `core/` security core | Builds; 146 unit tests and 6 `aether-ca` tests pass (1 ignored); `cargo clippy --all-targets -D warnings` passes with and without `--features registry` |
 | Archive inspection (`core/src/tak.rs`) | Uses `zip` 9.x (was pinned to 2.3.0). Clears the Dependabot zip advisories once this branch is merged to `main` |
-| Certificate registry (`supabase/migrations`) | RLS on every table, service role only. Database suite: 27 tests pass on embedded PostgreSQL (`npm run test:local`); CI runs the same suite on PostgreSQL 17 |
+| Certificate registry (`supabase/migrations`) | RLS on every table, service role only. Database suite: 28 tests pass on embedded PostgreSQL (`npm run test:local`); CI runs the same suite on PostgreSQL 17 |
 | Key directory (`aether.key_bundles`) | Public key bundles only; publish, idempotent re-publish, fingerprint cannot be re-pointed, revoke, client roles denied. Tested |
 | Message relay (`aether.envelopes`) | Ciphertext-only mailbox: post (1000 pending per recipient, 256 KiB max), fetch without ack, ack for the owner only, purge of expired or long-acknowledged rows. Service role only. Tested |
 | Device revocation | `aether_revoke_device` revokes a device key and every certificate bound to it; `aether_certificate_status` reports `revoked` for a revoked device even if a row was changed directly; issuance for a revoked device is refused |
@@ -81,7 +81,7 @@ These are written as one line each in `C:\Users\1\Documents\GitHub\_WILLIAM-6H-Q
 Done and verified on this branch:
 
 - [x] `cargo test` (core) and `cargo clippy -D warnings` with and without `registry`
-- [x] Database suite: 27 of 27 on embedded PostgreSQL 18.7
+- [x] Database suite: 28 of 28 on embedded PostgreSQL 18.7
 - [x] No secrets in git (scan of tracked files found only documentation placeholders such as `sb_secret_mock`)
 - [x] Dependency fix that is not breaking: `zip` moved to 9.x
 - [x] No scheduled deploy; no merge, deploy or force-push performed

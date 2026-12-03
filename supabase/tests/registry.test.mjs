@@ -522,3 +522,24 @@ test("relay: client roles cannot post, fetch, acknowledge, purge or read the tab
     await expectDenied(as(role, (c) => c.query("select public.aether_relay_purge()")));
   }
 });
+
+test("key directory: rotation publishes a new bundle, the old one is revoked and only the new one is fetched", skip, async () => {
+  const subject = "cumulus-rotation-subject";
+  const oldFp = hexn(0xc1, 64);
+  const newFp = hexn(0xc2, 64);
+  await as("service_role", async (c) => {
+    await c.query("select public.aether_publish_key_bundle($1, $2, $3, $4, $5)", [subject, oldFp, hexn(0xc3, 56), BUNDLE_KEM, BUNDLE_SIGN]);
+    // A second device or a rotated key is published under the same subject before the old one is revoked.
+    await c.query("select public.aether_publish_key_bundle($1, $2, $3, $4, $5)", [subject, newFp, hexn(0xc4, 56), BUNDLE_KEM, BUNDLE_SIGN]);
+    const { rows: both } = await c.query("select fingerprint_hex from public.aether_fetch_key_bundles($1)", [subject]);
+    assert.deepEqual(both.map((r) => r.fingerprint_hex).sort(), [oldFp, newFp].sort());
+    await c.query("select public.aether_revoke_key_bundle($1, 'rotated')", [oldFp]);
+    const { rows: only } = await c.query("select fingerprint_hex from public.aether_fetch_key_bundles($1)", [subject]);
+    assert.deepEqual(only.map((r) => r.fingerprint_hex), [newFp]);
+    // The revoked fingerprint cannot be published again with the same or new keys.
+    await assert.rejects(
+      c.query("select public.aether_publish_key_bundle($1, $2, $3, $4, $5)", [subject, oldFp, hexn(0xc3, 56), BUNDLE_KEM, BUNDLE_SIGN]),
+      /re-published|different keys|revoked/,
+    );
+  });
+});
