@@ -1,8 +1,9 @@
-# Auto deploy to Cloudflare, every 30 minutes.
+# Deploy to Cloudflare, by hand only.
 #
-# Each run deploys only when main's latest commit is not deployed yet AND every other check on that
-# commit finished green. Deploys are recorded as GitHub "production" deployments, so the next run
-# knows what is live. Run it by hand from the Actions tab ("Run workflow"); tick "force" to redeploy.
+# There is no schedule: William approves every deploy. A person starts a run from the Actions tab
+# ("Run workflow"). The gate deploys only when main's latest commit is not deployed yet AND every
+# other check on that commit finished green; tick "force" to redeploy anyway. Deploys are recorded
+# as GitHub "production" deployments, so the next run knows what is live.
 #
 # Needs two secrets, added by a person (repository or organization level):
 #   CLOUDFLARE_API_TOKEN   (Workers Scripts: Edit, Pages: Edit, Account: Read)
@@ -10,8 +11,6 @@
 # Without them every run is a no-op that says so, instead of failing.
 name: Auto deploy
 on:
-  schedule:
-    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       force:
