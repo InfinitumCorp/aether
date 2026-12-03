@@ -29,7 +29,7 @@ later) is a thin shell that moves opaque byte buffers between transports, the UI
 | System | Function (product page) | Status |
 |---|---|---|
 | ÆTHER Mobile MIL™ | Hardened, organization-controlled Android application | **Built**: app shell, hardening, diagnostics. Organization enrollment and managed-device policy not yet. A browser client (ÆTHER MIL™ Web, `web/`) runs the same core as WebAssembly and reaches nodes through a local frame bridge |
-| ÆTHER Talk™ | Encrypted messaging, voice, video, files, push-to-talk, on-device AI | **Partial**: 1:1 encrypted text, Key Drop, burner numbers (text). Groups, PTT, voice/video, files, on-device AI not yet |
+| ÆTHER Talk™ | Encrypted messaging, voice, video, files, push-to-talk, on-device AI | **Partial**: 1:1 encrypted text, Key Drop, burner numbers (text). Core also has end-to-end message format `aether-msg-v2` (hybrid X448 + ML-KEM-1024, signed), a double ratchet and group epoch keys, with tests; not yet used by the Android or web clients. Groups, PTT, voice/video, files, on-device AI not yet |
 | ÆTHER Maps™ | Offline GPS, topographic maps, waypoints, routes | **Partial**: core (`core/src/nav.rs`, `gpx.rs`) has DD/DMS/DDM/UTM/MGRS, Vincenty distance/bearing/projection, area, track stats, elevation profile, simplification, MBTiles tile math, GPX/KML and encrypted position sharing. Android: map with offline MBTiles packs, GPS and compass, track recording service, waypoints, routes, measuring, team positions, GPX/KML files. Not yet tested on a device |
 | ÆTHER Field™ | Field reporting and tasking (from HRVST) | **Partial**: core (`core/src/field.rs`) has capture → redaction → sealed packet, protected places kept on the device, and the mission lifecycle, shared over Talk. Android: capture, packets, missions, received items and a verified audit view. Not yet tested on a device |
 | ÆTHER eidetic MIL™ | Identity verification for force protection (from eidetic) | **Partial**: core (`core/src/eidetic.rs`, `audit.rs`) has the policy gate (checkpoint, access, personnel recovery, casualty ID only), roster-only 1:N matching, mandatory review by someone other than the searcher, and a hash-chained audit that refuses biometric data. No on-device face model; templates come from an approved capture station. Android desk: enroll, search, result, review and audit. Review by a second person needs a second device or per-person sign-in (not built yet) |
@@ -37,7 +37,7 @@ later) is a thin shell that moves opaque byte buffers between transports, the UI
 | ÆTHER Mesh™ | Authenticated peer-to-peer and multi-hop field networking | **Partial**: authenticated single-hop over Wi-Fi/LAN with mDNS discovery. Multi-hop relay not yet |
 | ÆTHER Node™ | Portable relays and ruggedized network appliances | Not started (the Rust core is designed to run on nodes) |
 | ÆTHER Mail™ | Internal encrypted email on organization domains | Not started |
-| ÆTHER Vault™ | Encrypted local storage and digital identity | **Built**: XChaCha20-Poly1305 vault, hardware-wrapped key, device identity |
+| ÆTHER Vault™ | Encrypted local storage and digital identity | **Built**: XChaCha20-Poly1305 vault (v1, used by Android), hardware-wrapped key, device identity. **Core v2** (`core/src/vault_v2.rs`): records sealed with the `aether-enc-v2` cascade, with a migration that copies v1 into v2 and keeps the source |
 | ÆTHER Command™ | Central device administration and communications management | Not started |
 | ÆTHER Cloud™ | Sync via Cumulus://Cloud MIL™ in government regions or air-gapped | Not started |
 
@@ -110,8 +110,25 @@ There is no standard "AES-512" cipher, and this product does not claim one. The 
 - Tests cover round trip, every single-bit flip failing, wrong key, wrong purpose/context/AAD, and
   nonce and salt uniqueness.
 
-Status: the primitive is built and tested. Not yet wired into the Vault, Talk or mesh framing; see
-PROGRESS.md for the migration plan.
+Status (3 Dec 2026):
+
+| Component | Module | State |
+|---|---|---|
+| Cascade primitive | `core/src/cascade.rs` | Built, tested (round trip, every bit flip, wrong key/context, nonce and salt uniqueness) |
+| Vault v2 | `core/src/vault_v2.rs` | Built, tested (round trip, bit flips, reorder, torn tail, wrong key, v1 refused, migration with verification) |
+| Hybrid key agreement | `core/src/hybrid.rs` | X448 + ML-KEM-1024, combined with HKDF-SHA-512 over a transcript binding. Tested. X25519 fallback not built (see open items) |
+| Message format `aether-msg-v2` | `core/src/msg.rs` | Hybrid capsule, cascade body, Ed25519 signature by sender. Tested (wrong recipient, wrong sender, tampering, AAD binding, no plaintext in stored bytes) |
+| Double ratchet | `core/src/ratchet.rs` | HKDF-SHA-512 chains, X448 DH ratchet, skipped keys up to 100, rollback on failed decrypt. Tested |
+| Group epochs | `core/src/group.rs` | HKDF-SHA-512 epoch keys; re-key to remaining members only. Tested |
+| Key directory | `supabase/migrations/20261203150000_aether_key_directory.sql` | Public keys only, RLS on, service-role RPCs. 19 database tests pass locally |
+| Android and web clients | not changed | Still on v1 vault and the existing session protocol |
+
+Honest scope: the claim is "512-bit key material (AES-256-GCM + ChaCha20-Poly1305 cascade, HKDF-SHA-512)".
+Nothing here is "AES-512" and nothing has been independently reviewed or validated (FIPS or otherwise).
+
+Open items: X25519 fallback for devices without X448; Cumulus ID binding for the key directory subject;
+Android and web migration to v2; device-side revocation checks in the ratchet and group paths.
+
 
 ## Storage (ÆTHER Vault™)
 
