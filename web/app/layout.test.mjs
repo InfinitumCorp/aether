@@ -70,3 +70,13 @@ test('Talk empty state keeps its hint and offers a button that opens Connect', (
   assert.match(js, /\$\('convos-empty'\)\.hidden = keys\.length > 0;/);
   assert.match(readFileSync(join(here, 'style.css'), 'utf8'), /\.empty-state\[hidden\] \{ display: none; \}/);
 });
+
+test('Alt+H, Alt+C and Alt+D open Home, Connect and Diagnostics through the same gate as the buttons', () => {
+  assert.match(html, /data-nav="home" aria-keyshortcuts="Alt\+H"/);
+  assert.match(html, /data-nav="connect" aria-keyshortcuts="Alt\+C"/);
+  assert.match(html, /data-nav="about" aria-keyshortcuts="Alt\+D"/);
+  assert.match(js, /const NAV_SHORTCUTS = \{ h: 'home', c: 'connect', d: 'about' \};/);
+  const handler = js.slice(js.indexOf('NAV_SHORTCUTS = {'), js.indexOf('NAV_SHORTCUTS = {') + 500);
+  assert.match(handler, /if \(!e\.altKey \|\| e\.ctrlKey \|\| e\.metaKey\) return;/);
+  assert.match(handler, /if \(!me\) return show\('enroll'\);/);
+});

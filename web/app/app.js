@@ -84,6 +84,19 @@ document.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click
   show(b.dataset.nav);
 }));
 
+// Keyboard shortcuts for the three bottom-bar areas: Alt+H (Home), Alt+C (Connect), Alt+D (Diagnostics).
+// They use the same path as the buttons, so the enrol gate and the view reset still apply.
+const NAV_SHORTCUTS = { h: 'home', c: 'connect', d: 'about' };
+document.addEventListener('keydown', (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey) return;
+  const v = NAV_SHORTCUTS[String(e.key).toLowerCase()];
+  if (!v) return;
+  e.preventDefault();
+  if (!me) return show('enroll');
+  current = null;
+  show(v);
+});
+
 function renderHome() {
   $('me-name').textContent = me.name;
   $('me-fp').textContent = me.identity.fingerprint();
