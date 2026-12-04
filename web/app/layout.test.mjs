@@ -80,3 +80,11 @@ test('Alt+H, Alt+C and Alt+D open Home, Connect and Diagnostics through the same
   assert.match(handler, /if \(!e\.altKey \|\| e\.ctrlKey \|\| e\.metaKey\) return;/);
   assert.match(handler, /if \(!me\) return show\('enroll'\);/);
 });
+
+test('Escape closes an open conversation and returns to Home', () => {
+  const start = js.indexOf("e.key !== 'Escape'");
+  assert.ok(start > 0, 'Escape handler missing');
+  const handler = js.slice(start, start + 260);
+  assert.match(handler, /^e\.key !== 'Escape' \|\| !current \|\| !me\) return;/);
+  assert.match(handler, /current = null;\s*show\('home'\);/);
+});

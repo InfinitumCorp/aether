@@ -84,6 +84,15 @@ document.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click
   show(b.dataset.nav);
 }));
 
+// Escape closes an open conversation and goes back to Home (same path as the Home button).
+// Only acts when a chat is open, so it never interferes with other views.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !current || !me) return;
+  e.preventDefault();
+  current = null;
+  show('home');
+});
+
 // Keyboard shortcuts for the three bottom-bar areas: Alt+H (Home), Alt+C (Connect), Alt+D (Diagnostics).
 // They use the same path as the buttons, so the enrol gate and the view reset still apply.
 const NAV_SHORTCUTS = { h: 'home', c: 'connect', d: 'about' };

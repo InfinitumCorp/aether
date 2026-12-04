@@ -14,6 +14,7 @@
   labelled (wrapped or `for=`), no positive `tabindex`, and the skip link targets `<main id="main">`. No UI change.
 
 ### Keyboard shortcuts
+- Web: Escape closes an open conversation and returns to Home.
 - Web: Alt+H, Alt+C and Alt+D open Home, Connect and Diagnostics. They use the same enrol gate and view
   reset as the bottom buttons, and the buttons show the shortcut in their tooltip. Covered by
   `web/app/layout.test.mjs` (31 of 31 web tests pass).

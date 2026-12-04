@@ -242,3 +242,10 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
 - **Verified:** `node --test *.test.mjs` in `web/app` passes 35 of 35.
 - **Not verified:** Android build and tests from this PC (see `_WILLIAM-6H-QUEUE.md`); device walkthrough of in-screen actions.
 - **Feature checklist unchanged.** No screen, setting or backend contract was removed or moved.
+
+## Session addendum (4 Dec 2026, Escape to Home)
+
+- **Feature (web):** Escape closes an open conversation and returns to Home, through the same `show('home')` path as the
+  Home button. It does nothing when no chat is open. Test: `layout.test.mjs` (36 of 36 pass).
+- **Not changed:** no screen, setting, feature or backend contract was removed or moved. Android build and device walkthrough
+  remain open (see `_WILLIAM-6H-QUEUE.md`).
