@@ -61,10 +61,21 @@ function showAddr(addr) {
 // ---- views ----------------------------------------------------------------------------------
 function show(v) {
   document.querySelectorAll('.view').forEach((s) => { s.hidden = s.id !== 'v-' + v; });
+  document.querySelectorAll('.app-nav [data-nav]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.nav === v)));
   if (v === 'home') renderHome();
   if (v === 'about') { renderDiag(); renderCerts(); renderGeo(); }
   if (v === 'connect') $('c-bridge').value = bridgeUrl();
+  notify('');
   window.scrollTo(0, 0);
+}
+
+// One inline status line for errors and notices, shown instead of blocking browser dialogs.
+// Every view change clears it, so a stale message never survives navigation.
+function notify(msg) {
+  const s = $('app-status');
+  s.textContent = msg || '';
+  s.className = msg ? 'status err' : 'status';
+  s.hidden = !msg;
 }
 document.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', (e) => {
   e.preventDefault();
@@ -72,6 +83,28 @@ document.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click
   current = null;
   show(b.dataset.nav);
 }));
+
+// Escape closes an open conversation and goes back to Home (same path as the Home button).
+// Only acts when a chat is open, so it never interferes with other views.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !current || !me) return;
+  e.preventDefault();
+  current = null;
+  show('home');
+});
+
+// Keyboard shortcuts for the three bottom-bar areas: Alt+H (Home), Alt+C (Connect), Alt+D (Diagnostics).
+// They use the same path as the buttons, so the enrol gate and the view reset still apply.
+const NAV_SHORTCUTS = { h: 'home', c: 'connect', d: 'about' };
+document.addEventListener('keydown', (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey) return;
+  const v = NAV_SHORTCUTS[String(e.key).toLowerCase()];
+  if (!v) return;
+  e.preventDefault();
+  if (!me) return show('enroll');
+  current = null;
+  show(v);
+});
 
 function renderHome() {
   $('me-name').textContent = me.name;
@@ -87,8 +120,9 @@ function renderHome() {
     const state = links.get(k)?.state || 'offline';
     const li = document.createElement('li');
     const b = document.createElement('button');
-    b.innerHTML = '<span><span class="name"></span><br><span class="meta"></span></span><span class="meta state"></span>';
+    b.innerHTML = '<span class="mark" aria-hidden="true"></span><span class="row-body"><span class="name"></span><br><span class="meta"></span></span><span class="meta state"></span>';
     b.querySelector('.name').textContent = c.codename ? `${c.name} · ${c.codename}` : c.name;
+    b.querySelector('.mark').textContent = (c.name || '?').trim().charAt(0).toUpperCase();
     b.querySelector('.meta').textContent = last ? (last.drop ? 'Key Drop' : last.body).slice(0, 80) : (c.number ? core.formatBurnerNumber(c.number) : showAddr(c.addr));
     b.querySelector('.state').textContent = (c.verified ? 'Verified · ' : '') + state;
     b.addEventListener('click', () => openChat(k));
@@ -272,8 +306,8 @@ function renderDrop(li, m) {
         return;
       }
       const addr = contacts[key].addr;
-      if (!addr) return alert('No address in this drop. Use Connect + with the node address.');
-      try { await dial(addr, { expectKey: key }); openChat(key); } catch (e) { alert(e.message); }
+      if (!addr) return notify('No address in this drop. Use Connect + with the node address.');
+      try { await dial(addr, { expectKey: key }); openChat(key); } catch (e) { notify(e.message); }
     });
     li.append(b);
   }
@@ -283,20 +317,20 @@ $('f-send').addEventListener('submit', (e) => {
   e.preventDefault();
   const t = $('send-text').value.trim();
   if (!t) return;
-  try { send(current, KIND.TEXT, t); $('send-text').value = ''; } catch (err) { alert(err.message); }
+  try { send(current, KIND.TEXT, t); $('send-text').value = ''; } catch (err) { notify(err.message); }
 });
 
 $('chat-verify').addEventListener('click', () => {
   const l = links.get(current);
   const box = $('chat-verify-box');
-  if (!l) { alert('Connect first to compute the safety number.'); return; }
+  if (!l) { notify('Connect first to compute the safety number.'); return; }
   $('chat-safety').textContent = l.session.safetyNumber(me.identity);
   box.hidden = !box.hidden;
 });
 $('chat-mark').addEventListener('click', () => { contacts[current].verified = true; saveContacts(); $('chat-verify-box').hidden = true; renderChat(); });
 $('chat-reconnect').addEventListener('click', async () => {
   const c = contacts[current];
-  try { await dial(c.addr, { expectKey: current, expectNumber: c.number }); } catch (e) { alert(e.message); }
+  try { await dial(c.addr, { expectKey: current, expectNumber: c.number }); } catch (e) { notify(e.message); }
 });
 
 $('chat-drop').addEventListener('click', () => { $('drop-code').value = core.suggestCodename(); $('dlg-drop').showModal(); });
@@ -306,7 +340,7 @@ $('dlg-drop').addEventListener('close', () => {
   try {
     const body = core.encodeKeyDrop($('drop-code').value.trim(), me.name, me.identity.publicKey(), '');
     send(current, KIND.DROP, body);
-  } catch (e) { alert(e.message); }
+  } catch (e) { notify(e.message); }
 });
 
 // ---- connect --------------------------------------------------------------------------------
@@ -319,6 +353,11 @@ $('f-connect').addEventListener('submit', async (e) => {
   const number = rawNum ? core.parseBurnerNumber(rawNum) : null;
   if (rawNum && !number) { st.className = 'status err'; st.textContent = 'A burner number has 10 digits.'; return; }
   store.set('aether.bridge', $('c-bridge').value.trim() || DEFAULT_BRIDGE);
+  // One dial at a time: the button is disabled while the node is being reached, so a second
+  // press cannot start a parallel session to the same address.
+  const submit = $('c-submit');
+  submit.disabled = true;
+  submit.setAttribute('aria-busy', 'true');
   st.textContent = 'Connecting…';
   try {
     const k = await dial(addr, { expectNumber: number });
@@ -327,6 +366,9 @@ $('f-connect').addEventListener('submit', async (e) => {
   } catch (err) {
     st.className = 'status err';
     st.textContent = err.message;
+  } finally {
+    submit.disabled = false;
+    submit.removeAttribute('aria-busy');
   }
 });
 

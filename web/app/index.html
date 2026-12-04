@@ -14,13 +14,14 @@
   <header class="app-bar">
     <a class="app-wordmark" href="#" data-nav="home">ÆTHER<sup class="tm">™</sup> MIL</a>
     <nav class="app-nav" aria-label="Main">
-      <button class="link" data-nav="home">Home</button>
-      <button class="link" data-nav="connect">Connect +</button>
-      <button class="link" data-nav="about">Diagnostics</button>
+      <button class="link" data-nav="home" aria-keyshortcuts="Alt+H" title="Home (Alt+H)">Home</button>
+      <button class="link" data-nav="connect" aria-keyshortcuts="Alt+C" title="Connect (Alt+C)">Connect +</button>
+      <button class="link" data-nav="about" aria-keyshortcuts="Alt+D" title="Diagnostics (Alt+D)">Diagnostics</button>
     </nav>
   </header>
 
   <main id="main" class="app-main">
+    <p id="app-status" class="status" role="status" hidden></p>
     <!-- Enrollment -->
     <section id="v-enroll" class="view" hidden>
       <p class="kicker">Military &amp; defense / field communications</p>
@@ -47,7 +48,10 @@
       </div>
       <div class="section"><span>01</span> / ÆTHER Talk<sup class="tm">™</sup> · Conversations</div>
       <ul id="convos" class="rows"></ul>
-      <p id="convos-empty" class="hint">No conversations yet. Use Connect + to reach a node by address or burner number.</p>
+      <div id="convos-empty" class="empty-state" hidden>
+        <p class="hint">No conversations yet. Reach a node by address or burner number to start one.</p>
+        <button class="btn-secondary" id="convos-connect" type="button" data-nav="connect">Connect +</button>
+      </div>
     </section>
 
     <!-- Connect -->
@@ -60,7 +64,7 @@
         <label>Burner number (optional) <input id="c-number" placeholder="ÆN 733 482 9173" autocomplete="off"></label>
         <label>Local bridge <input id="c-bridge" required autocomplete="off"></label>
         <p class="hint">Browsers can't open raw TCP connections, so ÆTHER Web reaches nodes through the ÆTHER bridge on this machine (<code>node web/bridge/bridge.mjs</code>). The bridge forwards encrypted frames only.</p>
-        <button class="btn-primary" type="submit">Connect +</button>
+        <button class="btn-primary" id="c-submit" type="submit">Connect +</button>
         <p id="c-status" class="status" role="status"></p>
       </form>
     </section>

@@ -33,6 +33,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import uniffi.aether_core.PeerCertStatus
 import androidx.compose.ui.text.AnnotatedString
@@ -98,7 +101,7 @@ private const val APP = "ÆTHER Mobile MIL™"
 private const val TAGLINE = "SECURE VOICE, TEXT & DATA · HARDENED COMMUNICATIONS · FIELD MESH"
 internal const val GUTTER = 24
 
-private sealed interface Screen {
+internal sealed interface Screen {
     data object Home : Screen
     data class Chat(val convo: String) : Screen
     data object Numbers : Screen
@@ -108,8 +111,11 @@ private sealed interface Screen {
     data object Eidetic : Screen
 }
 
-/** Top-level destinations in the Fabric-style nav row, in order. */
-private val Tabs: List<Pair<String, Screen>> = listOf(
+/**
+ * Top-level destinations, in order, shown in the bottom bar. Every existing ÆTHER area stays
+ * reachable from here; Chat and the other sub-screens are opened from inside these areas.
+ */
+internal val Tabs: List<Pair<String, Screen>> = listOf(
     "Talk" to Screen.Home,
     "Maps" to Screen.Maps,
     "Field" to Screen.Field,
@@ -119,29 +125,40 @@ private val Tabs: List<Pair<String, Screen>> = listOf(
 )
 
 /**
- * FabriC++ navigation row: accent text buttons, the current one underlined in ink.
- * Scrolls sideways on narrow phones.
+ * FabriC++-style bottom navigation: a hairline above a white bar with square status marks.
+ * The current destination is ink and underlined; the others are accent, as in the FabriC++ tabs.
  */
 @Composable
-private fun FabricNav(current: Screen, onOpen: (Screen) -> Unit) {
-    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+internal fun FabricBottomBar(current: Screen, onOpen: (Screen) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Hairline()
+        NavigationBar(containerColor = Paper, tonalElevation = 0.dp) {
             for ((label, dest) in Tabs) {
                 val on = current == dest
-                TextButton(onClick = { onOpen(dest) }, modifier = Modifier.testTag("tab_${label.lowercase()}")) {
-                    Text(
-                        label,
-                        color = if (on) Ink else Accent,
-                        style = MaterialTheme.typography.labelLarge,
-                        textDecoration = if (on) TextDecoration.Underline else null,
-                    )
-                }
+                NavigationBarItem(
+                    selected = on,
+                    onClick = { onOpen(dest) },
+                    icon = { StatusMark(online = on) },
+                    label = {
+                        Text(
+                            label,
+                            color = if (on) Ink else Accent,
+                            style = MaterialTheme.typography.labelMedium,
+                            textDecoration = if (on) TextDecoration.Underline else null,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Ink,
+                        unselectedIconColor = Body,
+                        indicatorColor = Paper,
+                    ),
+                    alwaysShowLabel = true,
+                    modifier = Modifier.testTag("tab_${label.lowercase()}"),
+                )
             }
         }
-        Hairline()
     }
 }
 
@@ -182,7 +199,7 @@ internal fun BrandBar(
     backTag: String = "back",
     actions: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+    Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = GUTTER.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -400,10 +417,12 @@ private fun Shell(node: AetherNode, keyBacking: () -> String, scratchDir: File, 
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Paper,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+        bottomBar = {
+            if (Tabs.any { it.second == screen }) FabricBottomBar(screen) { screen = it }
+        },
     ) { pad ->
-        Column(Modifier.padding(pad)) {
-            val tab = Tabs.any { it.second == screen }
-            if (tab) FabricNav(screen) { screen = it }
+        // Shell has no system-bar insets (contentWindowInsets = 0): every screen sits below the status bar here.
+        Column(Modifier.padding(pad).statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
                 when (val s = screen) {
                     Screen.Home -> Home(
@@ -451,23 +470,15 @@ private fun Home(node: AetherNode, onOpenChat: (String) -> Unit, onDiagnostics: 
                 Spacer(Modifier.height(24.dp))
                 IdentityBlock(node)
             }
-            item { Section(1, "ÆTHER Mesh™ · nearby nodes") }
-            val unknownNearby = nearby.values.filter { p ->
-                !AetherNode.isNumberService(p.serviceName) && contacts.values.none { p.serviceName.endsWith(it.keyHex.take(12)) }
+            // Conversations first (chat list, as in FabriC++); nearby nodes follow. Same items, new order.
+            item { Section(1, "ÆTHER Talk™ · conversations") }
+            if (contacts.isEmpty()) item {
+                // Empty state: same hint as before, plus a button that opens the same Connect dialog as the top bar.
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("talk_empty")) {
+                    Hint("Connect to a nearby node, or enter an address with Connect +.")
+                    PrimaryButton("Connect +", enabled = true, tag = "talk_empty_connect") { showConnect = true }
+                }
             }
-            if (unknownNearby.isEmpty()) item { Hint("No ÆTHER MIL™ nodes found on this network yet.") }
-            items(unknownNearby, key = { it.serviceName }) { p ->
-                ListRow(
-                    tag = "nearby_${p.serviceName}",
-                    online = false,
-                    title = p.serviceName,
-                    titleMono = true,
-                    subtitle = if (geoOn) describeEndpoint("${p.host}:${p.port}") else "${p.host}:${p.port}",
-                    trailing = "Connect ↗",
-                ) { node.connect(p.host, p.port) }
-            }
-            item { Section(2, "ÆTHER Talk™ · conversations") }
-            if (contacts.isEmpty()) item { Hint("Connect to a nearby node, or enter an address with Connect +.") }
             items(contacts.values.toList(), key = { it.convo }) { c ->
                 val last = messages.lastOrNull { it.convo == c.convo }
                 val st = states[c.convo] ?: LinkState.OFFLINE
@@ -483,6 +494,21 @@ private fun Home(node: AetherNode, onOpenChat: (String) -> Unit, onDiagnostics: 
                     },
                     trailing = st.name.lowercase(),
                 ) { onOpenChat(c.convo) }
+            }
+            item { Section(2, "ÆTHER Mesh™ · nearby nodes") }
+            val unknownNearby = nearby.values.filter { p ->
+                !AetherNode.isNumberService(p.serviceName) && contacts.values.none { p.serviceName.endsWith(it.keyHex.take(12)) }
+            }
+            if (unknownNearby.isEmpty()) item { Hint("No ÆTHER MIL™ nodes found on this network yet.") }
+            items(unknownNearby, key = { it.serviceName }) { p ->
+                ListRow(
+                    tag = "nearby_${p.serviceName}",
+                    online = false,
+                    title = p.serviceName,
+                    titleMono = true,
+                    subtitle = if (geoOn) describeEndpoint("${p.host}:${p.port}") else "${p.host}:${p.port}",
+                    trailing = "Connect ↗",
+                ) { node.connect(p.host, p.port) }
             }
         }
     }
@@ -641,6 +667,15 @@ private fun Chat(node: AetherNode, convo: String, onBack: () -> Unit) {
             contentPadding = PaddingValues(horizontal = GUTTER.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (msgs.isEmpty()) item {
+                // Empty state: same conversation, no new actions. Says what the send box will do.
+                Column(Modifier.fillMaxWidth().testTag("chat_empty")) {
+                    Hint(
+                        if (online) "No messages yet. Send an encrypted message below."
+                        else "No messages yet. Messages can be sent when the peer is online.",
+                    )
+                }
+            }
             items(msgs) { m ->
                 if (m.drop) { DropCard(node, m, fmt); return@items }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.outgoing) Arrangement.End else Arrangement.Start) {
@@ -1266,7 +1301,11 @@ private fun Diagnostics(node: AetherNode, keyBacking: String, scratchDir: File, 
             SpecRow("ÆTHER Talk™ session", "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s + ML-KEM-768 (v1 fallback)")
             SpecRow("ÆTHER Vault™", "XChaCha20-Poly1305")
             SpecRow("Transport", "Wi-Fi / LAN (mesh, radio: planned)")
-            Section(2, "Self-test")
+            Section(2, "Device certificate")
+            DeviceCertificate(node)
+            Section(3, "Geo routing")
+            GeoRouting(node)
+            Section(4, "Self-test")
             val r = results
             if (r == null) {
                 Box(Modifier.padding(vertical = 16.dp)) { CircularProgressIndicator(color = Ink, strokeWidth = 1.5.dp) }
@@ -1292,10 +1331,6 @@ private fun Diagnostics(node: AetherNode, keyBacking: String, scratchDir: File, 
                     modifier = Modifier.testTag("selftest_summary"),
                 )
             }
-            Section(3, "Device certificate")
-            DeviceCertificate(node)
-            Section(4, "Geo routing")
-            GeoRouting(node)
             Spacer(Modifier.height(40.dp))
         }
     }

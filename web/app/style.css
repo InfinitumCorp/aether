@@ -28,6 +28,7 @@ input { border: 1px solid var(--ink); padding: 14px; color: var(--ink); backgrou
 .btn-primary:disabled { background: var(--line); border-color: var(--line); cursor: default; }
 .status { min-height: 1.5em; margin: 0; }
 .status.err { color: var(--ink); border-left: 2px solid var(--ink); padding-left: 10px; }
+.status[hidden] { display: none; }
 
 .rows { list-style: none; padding: 0; margin: 0; }
 .rows li { border-bottom: 1px solid var(--line); }
@@ -35,6 +36,14 @@ input { border: 1px solid var(--ink); padding: 14px; color: var(--ink); backgrou
 .rows button:hover .name { color: var(--accent); }
 .rows .name { font-size: 22px; letter-spacing: -.03em; }
 .rows .meta { color: var(--muted); font-size: 14px; }
+/* Talk list: a square initial mark, then the name and last message, then the state (messenger layout). */
+.rows button { align-items: center; }
+.rows .row-body { flex: 1; min-width: 0; }
+.rows .row-body .name, .rows .row-body .meta { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.rows .mark { flex: 0 0 40px; width: 40px; height: 40px; border: 1px solid var(--ink); display: inline-flex; align-items: center; justify-content: center; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; }
+.rows .state { white-space: nowrap; }
+.empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 18px 0; border-top: 1px solid var(--line); }
+.empty-state[hidden] { display: none; }
 #diag li { padding: 12px 0; display: flex; justify-content: space-between; gap: 12px; }
 
 .chat { display: flex; flex-direction: column; min-height: 70vh; }

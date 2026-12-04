@@ -3,9 +3,12 @@ on:
   pull_request:
   push:
     branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   foundation:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -15,5 +18,5 @@ jobs:
       - run: cargo test --manifest-path core/Cargo.toml
       - run: 'cargo test --manifest-path core/Cargo.toml -- tak::'
       - run: cargo test --manifest-path web/wasm/Cargo.toml
-      - run: node --test web/app/inbound-kind.test.mjs
+      - run: node --test web/app/inbound-kind.test.mjs web/app/layout.test.mjs
       - run: grep -F "6 position, 7 field" web/app/pkg/aether_web.js

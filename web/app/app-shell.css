@@ -231,9 +231,23 @@ textarea.input, .field textarea { min-height: 96px; resize: vertical; }
   .app-bar { flex-wrap: wrap; gap: 0 20px; padding-top: 14px; }
   .app-wordmark { padding-bottom: 2px; }
   .app-actions { margin-left: auto; }
-  .app-nav { order: 3; width: 100%; gap: 20px; }
-  .app-nav a, .app-nav button { padding: 12px 0 11px; }
-  .app-main { padding-top: 32px; padding-bottom: 64px; }
+  /* Phone: the three areas (Home, Connect +, Diagnostics) move to a fixed bottom tab bar. */
+  .app-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    width: 100%;
+    gap: 0;
+    justify-content: space-around;
+    padding: 0 var(--gutter) env(safe-area-inset-bottom, 0);
+    background: var(--paper);
+    border-top: 1px solid var(--ink);
+  }
+  .app-nav a, .app-nav button { flex: 1 1 0; padding: 16px 0 15px; text-align: center; border-bottom: 0; border-top: 2px solid transparent; }
+  .app-nav a[aria-current="page"], .app-nav a.active, .app-nav button[aria-pressed="true"] { border-bottom: 0; border-top-color: var(--ink); }
+  .app-main { padding-top: 32px; padding-bottom: 104px; }
   .app-head { flex-direction: column; align-items: flex-start; }
 }
 
