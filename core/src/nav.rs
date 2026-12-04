@@ -481,7 +481,7 @@ fn utm_zone(lat: f64, lon: f64) -> u8 {
     if (56.0..64.0).contains(&lat) && (3.0..12.0).contains(&lon) {
         return 32;
     }
-    if (72.0..=84.0).contains(&lat) && lon >= 0.0 && lon < 42.0 {
+    if (72.0..=84.0).contains(&lat) && (0.0..42.0).contains(&lon) {
         return match lon {
             l if l < 9.0 => 31,
             l if l < 21.0 => 33,
@@ -637,13 +637,13 @@ pub fn from_mgrs(reference: String) -> Result<GeoPoint, AetherError> {
         return Err(bad("bad MGRS latitude band"));
     }
     let digits = &s[zone_len + 3..];
-    if digits.len() % 2 != 0 || digits.len() > 10 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if !digits.len().is_multiple_of(2) || digits.len() > 10 || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(bad("MGRS needs an even number of digits (0-10)"));
     }
     let set = ((zone - 1) % 3) as usize;
     let col_index = MGRS_COLS[set].iter().position(|&c| c == col).ok_or_else(|| bad("bad MGRS column letter"))?;
     let row_index = MGRS_ROWS.iter().position(|&c| c == row).ok_or_else(|| bad("bad MGRS row letter"))? as i64;
-    let row_offset = if zone % 2 == 0 { 5 } else { 0 };
+    let row_offset = if zone.is_multiple_of(2) { 5 } else { 0 };
     let half = digits.len() / 2;
     let scale = 10f64.powi(5 - half as i32);
     let (e_part, n_part) = if half == 0 { (0.0, 0.0) } else { (digits[..half].parse::<f64>().unwrap(), digits[half..].parse::<f64>().unwrap()) };

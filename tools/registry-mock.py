@@ -1,8 +1,8 @@
 """Local stand-in for the Supabase certificate registry, for testing `aether-ca` without the
 service-role key.
 
-Answers the four RPCs from supabase/migrations/20261108130000_aether_registry_functions.sql
-the way PostgREST does (same paths, parameter names, JSON shapes and error codes), keeps state
+Answers the registry RPCs from supabase/migrations/20261108130000_aether_registry_functions.sql
+and 20261203120000_aether_device_revocation.sql (and 20261203130000 for issuance) the way PostgREST does (same paths, parameter names, JSON shapes and error codes), keeps state
 in memory, and enforces the auth rule the real project has: an `apikey` header is required, and
 `Authorization: Bearer` is accepted only for JWT-style keys.
 
@@ -17,14 +17,17 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 cas, devices, certs = {}, {}, {}
+revoked_devices = set()  # device public keys (hex) revoked by aether_revoke_device
 SIGS = {
     "aether_register_ca": {"p_public_key_hex", "p_label"},
     "aether_record_certificate": {"p_serial", "p_ca_key_id", "p_device_key_hex", "p_label", "p_profile",
                                   "p_not_before_ms", "p_not_after_ms", "p_certificate_hex"},
     "aether_revoke_certificate": {"p_serial", "p_reason"},
     "aether_certificate_status": {"p_serial"},
+    "aether_revoke_device": {"p_public_key_hex", "p_reason"},
+    "aether_retire_ca": {"p_key_id"},
 }
-OPTIONAL = {"aether_revoke_certificate": {"p_reason"}}
+OPTIONAL = {"aether_revoke_certificate": {"p_reason"}, "aether_revoke_device": {"p_reason"}}
 
 
 def iso(ms):
@@ -64,17 +67,22 @@ class H(BaseHTTPRequestHandler):
             if fn == "aether_register_ca":
                 k = bytes.fromhex(args["p_public_key_hex"])
                 kid = hashlib.sha256(k).digest()[:8].hex()
-                cas[kid] = {"public_key": k, "label": args["p_label"]}
+                cas.setdefault(kid, {"public_key": k, "label": args["p_label"], "retired": False})
+                cas[kid]["label"] = args["p_label"]
                 return self.reply(200, kid)
             if fn == "aether_record_certificate":
                 if args["p_ca_key_id"] not in cas:
                     return self.reply(409, {"code": "23503", "message": "violates foreign key constraint"})
+                if cas[args["p_ca_key_id"]]["retired"]:
+                    return self.reply(400, {"code": "P0001", "message": "certificate authority is retired and cannot issue certificates"})
+                if args["p_device_key_hex"] in revoked_devices:
+                    return self.reply(400, {"code": "P0001", "message": "device is revoked and cannot be issued a certificate"})
                 if args["p_serial"] in certs:
                     return self.reply(409, {"code": "23505", "message": "duplicate key value"})
                 dk = args["p_device_key_hex"]
                 dev = devices.setdefault(dk, {"id": str(uuid.uuid4())})
                 dev["label"] = args["p_label"]
-                certs[args["p_serial"]] = dict(args, revoked_at=None, revoke_reason=None)
+                certs[args["p_serial"]] = dict(args, device_key=args["p_device_key_hex"], revoked_at=None, revoke_reason=None)
                 return self.reply(200, dev["id"])
             if fn == "aether_revoke_certificate":
                 c = certs.get(args["p_serial"])
@@ -83,6 +91,22 @@ class H(BaseHTTPRequestHandler):
                 c["revoked_at"] = datetime.now(timezone.utc).isoformat()
                 c["revoke_reason"] = args.get("p_reason")
                 return self.reply(200, True)
+            if fn == "aether_revoke_device":
+                dk = args["p_public_key_hex"]
+                revoked_devices.add(dk)
+                count = 0
+                for c in certs.values():
+                    if c["device_key"] == dk and not c["revoked_at"]:
+                        c["revoked_at"] = datetime.now(timezone.utc).isoformat()
+                        c["revoke_reason"] = args.get("p_reason") or "device revoked"
+                        count += 1
+                return self.reply(200, count)
+            if fn == "aether_retire_ca":
+                ca = cas.get(args["p_key_id"])
+                if not ca or ca["retired"]:
+                    return self.reply(200, False)
+                ca["retired"] = True
+                return self.reply(200, True)
             if fn == "aether_certificate_status":
                 c = certs.get(args["p_serial"])
                 if not c:
@@ -90,10 +114,12 @@ class H(BaseHTTPRequestHandler):
                            "revoked_at": None, "revoke_reason": None}
                 else:
                     now_ms = datetime.now(timezone.utc).timestamp() * 1000
-                    status = "revoked" if c["revoked_at"] else "expired" if c["p_not_after_ms"] < now_ms else "valid"
+                    device_revoked = c["device_key"] in revoked_devices
+                    status = ("revoked" if c["revoked_at"] or device_revoked
+                              else "expired" if c["p_not_after_ms"] < now_ms else "valid")
                     row = {"status": status, "label": c["p_label"], "profile": c["p_profile"],
                            "not_after": iso(c["p_not_after_ms"]), "revoked_at": c["revoked_at"],
-                           "revoke_reason": c["revoke_reason"]}
+                           "revoke_reason": c["revoke_reason"] or ("device revoked" if device_revoked else None)}
                 return self.reply(200, [row])
         except (ValueError, KeyError) as e:
             return self.reply(400, {"code": "22023", "message": str(e)})

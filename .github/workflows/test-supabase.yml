@@ -1,0 +1,42 @@
+name: test-supabase
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: test-supabase-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  registry-db:
+    # Runs the registry database tests (RLS, grants, revocation, CA retirement) against a
+    # real PostgreSQL 17 service container. Same suite as `npm run test:local`.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    env:
+      # Throwaway database password, generated per run; it never leaves this job.
+      PG_CI_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      AETHER_TEST_DATABASE_URL: postgres://postgres:ci-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/aether_test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ${{ env.PG_CI_PASSWORD }}
+          POSTGRES_DB: aether_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install test dependencies
+        working-directory: supabase/tests
+        # The embedded PostgreSQL binaries are only for local runs; CI uses the service above.
+        run: npm ci --omit=optional
+      - name: Registry database tests
+        working-directory: supabase/tests
+        run: npm test

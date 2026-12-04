@@ -21,6 +21,7 @@ uniffi::setup_scaffolding!();
 
 mod audit;
 mod burner;
+pub mod cascade;
 mod devicecert;
 mod eidetic;
 mod envelope;
@@ -38,8 +39,17 @@ mod revocation;
 mod session;
 mod tak;
 mod vault;
+pub mod vault_v2;
+pub mod hybrid;
+pub mod classical;
+pub mod bundle;
+pub mod mail;
+pub mod msg;
+pub mod ratchet;
+pub mod group;
+pub mod link;
 
-pub use audit::{audit_append, audit_verify, AuditEntry};
+pub use audit::{audit_append, audit_append_keyed, audit_verify, audit_verify_keyed, AuditEntry};
 pub use eidetic::{
     eidetic_authorize, eidetic_check_enrollment, eidetic_decide, eidetic_match, eidetic_open_review, EideticDataset,
     EideticPurpose, EideticRole, EnrolledTemplate, MatchCandidate, MatchResult, PolicyDecision, Review, ReviewOutcome,

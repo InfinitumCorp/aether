@@ -1004,6 +1004,6 @@ mod tests {
         let db = load_geo_dir(Path::new(&dir)).unwrap();
         assert_eq!(db.lookup_ip("8.8.8.8".parse().unwrap()), Some("US"));
         let cats = db.lookup_domain("www.google.com");
-        assert!(cats.iter().any(|c| *c == "GOOGLE"), "{cats:?}");
+        assert!(cats.contains(&"GOOGLE"), "{cats:?}");
     }
 }
