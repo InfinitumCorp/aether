@@ -249,3 +249,13 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
   Home button. It does nothing when no chat is open. Test: `layout.test.mjs` (36 of 36 pass).
 - **Not changed:** no screen, setting, feature or backend contract was removed or moved. Android build and device walkthrough
   remain open (see `_WILLIAM-6H-QUEUE.md`).
+
+## Session addendum (4 Dec 2026, 22:17 MSK check, verification pass)
+
+- **Scope this pass:** verification and documentation only. No Android or web code, screen, setting, feature or backend
+  contract was changed. The 21:06 MSK build window had already closed when this pass ran.
+- **Web tests:** `node --test *.test.mjs` in `web/app` passes 36 of 36 on this branch.
+- **Still open for ship:** Android build, unit tests and lint from this PC (Google Maven TLS failure, see
+  `_WILLIAM-6H-QUEUE.md`); `assembleRelease`; device walkthrough of in-screen actions; Rust core `cargo test` on CI;
+  Dependabot alerts on the default branch (`core/` belongs to the MIL backend loop).
+- **Ship checklist for William:** merge and deploy decisions only. Nothing was merged, deployed or force-pushed.
