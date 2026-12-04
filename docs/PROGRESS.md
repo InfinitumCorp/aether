@@ -105,3 +105,9 @@ Still open, and needs William or a machine this build cannot reach:
 - Re-checked the `unwrap`/`expect` calls in non-test core code: each one follows a length or range check or a
   validated input (`nav.rs` MGRS parsing, `ratchet.rs`, `msg.rs`, `mail.rs`, `hybrid.rs`). No panic is reachable
   from attacker-controlled bytes that a length check has not already covered.
+
+## Session note (4 Dec 2026, Haiku session on `feat/aether-mil-backend-12h`)
+
+- Committed `226d311`: the key-bundle fingerprint now covers the Ed25519 signing key too, `SHA-512("AETHER-BUNDLE-v2" || X448 || ML-KEM-1024 || Ed25519)`, in both `core/src/bundle.rs` and `aether_publish_key_bundle` (migration `20261203190000`). Migration `20261203170000`'s two-key formula is superseded by this one.
+- Verified before the commit: `cargo test --lib` 176 passed (1 ignored), `cargo clippy --lib --tests -D warnings` clean, `node run-local.mjs` 30 of 30 pass on embedded PostgreSQL. Two stale test calls still used the two-key fingerprint; they were updated.
+- Not done in this session, still open for the 512-bit and ship-readiness priorities: the AES-256-GCM + ChaCha20-Poly1305 cascade (`core/src/cascade.rs`) has not been re-audited against the migration and nonce-uniqueness tests in the brief; the hybrid X448 + ML-KEM-1024 message key via HKDF-SHA-512 needs a check against the cascade format id; ARCHITECTURE.md security claims need updating; RELEASE-NOTES.md and the ship checklist are not current; GitHub reports 6 Dependabot alerts on the default branch (2 critical, 2 high, 2 moderate).
