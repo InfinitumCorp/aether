@@ -222,3 +222,14 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
 - **Still open for ship (layout pass):** the per-screen walkthrough of the feature checklist on a device, the
   Talk / Settings / Numbers grouping changes, Android lint and `assembleRelease`, and the Rust core `cargo test`
   on CI. No feature, screen, setting or backend contract was removed or moved in this pass.
+
+## Session addendum (4 Dec 2026, 8-hour build: keyboard shortcuts)
+
+- **Feature (web):** Alt+H, Alt+C and Alt+D open Home, Connect and Diagnostics. They go through the same enrol
+  gate and view reset as the bottom buttons. Buttons carry `aria-keyshortcuts` and a title with the shortcut.
+- **Verified:** `node --test *.test.mjs` in `web/app` passes 31 of 31, including the new shortcut wiring test.
+- **Not verified:** Android build and tests from this PC (Google Maven TLS failure, see `_WILLIAM-6H-QUEUE.md`).
+- **Ship checklist still open:** Android lint and `assembleRelease`, device walkthrough of in-screen actions, and
+  the Rust core `cargo test` on CI. No feature, screen, setting or backend contract was removed or moved.
+- **Repo note:** GitHub reports 6 Dependabot alerts on the default branch (2 critical, 2 high, 2 moderate). Not
+  changed here; `core/` belongs to the MIL backend loop.

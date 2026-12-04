@@ -9,6 +9,11 @@
 - Web: on phones the Home / Connect / Diagnostics navigation is a fixed bottom tab bar with
   `aria-pressed` state. The same three views are used.
 
+### Keyboard shortcuts
+- Web: Alt+H, Alt+C and Alt+D open Home, Connect and Diagnostics. They use the same enrol gate and view
+  reset as the bottom buttons, and the buttons show the shortcut in their tooltip. Covered by
+  `web/app/layout.test.mjs` (31 of 31 web tests pass).
+
 ### Security and dependencies
 - Bridge (`web/bridge`): `ws` moved from 8.21.0 to 8.23.1, which fixes GHSA-37g9-w4hg-h9qr
   (memory exhaustion via unbounded automatic pong responses). `npm audit --omit=dev` reports 0.
