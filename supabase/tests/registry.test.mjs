@@ -351,9 +351,12 @@ const hexn = (n, bytes) => n.toString(16).padStart(2, "0").repeat(bytes);
 const BUNDLE_X448 = hexn(0x52, 56);
 const BUNDLE_KEM = hexn(0x53, 1568);
 const BUNDLE_SIGN = hexn(0x54, 32);
-// The directory fingerprint is SHA-512 over X448 || ML-KEM public keys (the client derives it the same way).
-const bundleFp = (x448, kem) => createHash("sha512").update(Buffer.from(x448 + kem, "hex")).digest("hex");
-const BUNDLE_FP = bundleFp(BUNDLE_X448, BUNDLE_KEM);
+// The directory fingerprint is SHA-512("AETHER-BUNDLE-v2" || X448 || ML-KEM || Ed25519), as core/src/bundle.rs derives it.
+const bundleFp = (x448, kem, sign) =>
+  createHash("sha512").update(Buffer.from("AETHER-BUNDLE-v2", "utf8")).update(Buffer.from(x448 + kem + sign, "hex")).digest("hex");
+const BUNDLE_FP = bundleFp(BUNDLE_X448, BUNDLE_KEM, BUNDLE_SIGN);
+// Cross-language vector: must equal the value asserted in core/src/bundle.rs (matches_the_cross_language_test_vector).
+const BUNDLE_VECTOR = "9c6cf6d2edf70728d3ba642539b451aa5528aa323f9efa757aa6a5fd45c9e725b9a7395fba0b7412d4c4b8d0fb7eaabe23d4f2143694c49f8d86f545ae4a7c63";
 
 test("key directory: service role publishes, re-publishes idempotently and fetches", skip, async () => {
   await as("service_role", async (c) => {
@@ -416,12 +419,12 @@ test("key directory: client roles cannot read the table or call its functions", 
 test("key directory: check constraints reject wrong key sizes", skip, async () => {
   await as("service_role", async (c) => {
     await assert.rejects(
-      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [bundleFp(hexn(0x62, 55), BUNDLE_KEM), hexn(0x62, 55), BUNDLE_KEM, BUNDLE_SIGN]),
-      /check constraint/,
+      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [bundleFp(hexn(0x62, 55), BUNDLE_KEM, BUNDLE_SIGN), hexn(0x62, 55), BUNDLE_KEM, BUNDLE_SIGN]),
+      /wrong length|check constraint/,
     );
     await assert.rejects(
-      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [bundleFp(hexn(0x63, 56), BUNDLE_KEM), hexn(0x63, 56), BUNDLE_KEM, hexn(0x64, 31)]),
-      /check constraint/,
+      c.query("select public.aether_publish_key_bundle('s', $1, $2, $3, $4)", [bundleFp(hexn(0x63, 56), BUNDLE_KEM, hexn(0x64, 31)), hexn(0x63, 56), BUNDLE_KEM, hexn(0x64, 31)]),
+      /wrong length|check constraint/,
     );
   });
 });
@@ -560,8 +563,8 @@ test("relay: client roles cannot post, fetch, acknowledge, purge or read the tab
 
 test("key directory: rotation publishes a new bundle, the old one is revoked and only the new one is fetched", skip, async () => {
   const subject = "cumulus-rotation-subject";
-  const oldFp = bundleFp(hexn(0xc3, 56), BUNDLE_KEM);
-  const newFp = bundleFp(hexn(0xc4, 56), BUNDLE_KEM);
+  const oldFp = bundleFp(hexn(0xc3, 56), BUNDLE_KEM, BUNDLE_SIGN);
+  const newFp = bundleFp(hexn(0xc4, 56), BUNDLE_KEM, BUNDLE_SIGN);
   await as("service_role", async (c) => {
     await c.query("select public.aether_publish_key_bundle($1, $2, $3, $4, $5)", [subject, oldFp, hexn(0xc3, 56), BUNDLE_KEM, BUNDLE_SIGN]);
     // A second device or a rotated key is published under the same subject before the old one is revoked.
