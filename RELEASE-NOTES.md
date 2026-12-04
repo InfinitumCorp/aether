@@ -9,6 +9,10 @@
 - Web: on phones the Home / Connect / Diagnostics navigation is a fixed bottom tab bar with
   `aria-pressed` state. The same three views are used.
 
+### Accessibility (web)
+- `web/app/a11y.test.mjs` checks the shell markup: every button has an accessible name, every text field is
+  labelled (wrapped or `for=`), no positive `tabindex`, and the skip link targets `<main id="main">`. No UI change.
+
 ### Keyboard shortcuts
 - Web: Alt+H, Alt+C and Alt+D open Home, Connect and Diagnostics. They use the same enrol gate and view
   reset as the bottom buttons, and the buttons show the shortcut in their tooltip. Covered by

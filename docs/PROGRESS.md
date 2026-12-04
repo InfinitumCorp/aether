@@ -233,3 +233,12 @@ Open alerts on `InfinitumCorp/aether` (all six are the Rust `zip` crate):
   the Rust core `cargo test` on CI. No feature, screen, setting or backend contract was removed or moved.
 - **Repo note:** GitHub reports 6 Dependabot alerts on the default branch (2 critical, 2 high, 2 moderate). Not
   changed here; `core/` belongs to the MIL backend loop.
+
+## Session addendum (4 Dec 2026, accessibility checks)
+
+- **Accessibility tests (web).** `web/app/a11y.test.mjs` (4 checks, static markup): every button has an accessible
+  name, every text input has a label (wrapped or `for=`), no positive `tabindex`, and the skip link targets `<main id="main">`.
+  All four pass on the current markup, so no UI was changed.
+- **Verified:** `node --test *.test.mjs` in `web/app` passes 35 of 35.
+- **Not verified:** Android build and tests from this PC (see `_WILLIAM-6H-QUEUE.md`); device walkthrough of in-screen actions.
+- **Feature checklist unchanged.** No screen, setting or backend contract was removed or moved.
