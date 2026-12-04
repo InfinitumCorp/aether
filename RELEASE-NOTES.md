@@ -10,6 +10,7 @@ William approves merges and deploys. Details and the ship checklist: [docs/PROGR
   with HKDF-SHA-512, fresh nonces, both tags verified. Claim: "512-bit key material (AES-256-GCM +
   ChaCha20-Poly1305 cascade, HKDF-SHA-512)". Not "AES-512".
 - Vault v2 with migration from v1 (verified per record; v1 kept).
+- `vault_v2::rekey`: re-keys a v2 vault to a new 64-byte master key. Records are re-sealed under a new vault id, verified by reopening, the old key is checked to be refused, and only then the file is replaced. A wrong old key leaves the file unchanged. Tested (3 tests).
 - Hybrid X448 + ML-KEM-1024 key agreement, double ratchet with HKDF-SHA-512 chains, group epoch keys
   that re-key on membership change (core, tested).
 - `aether-msg-v2` message format: hybrid capsule, cascade body, Ed25519 signature by the sender (core, tested).

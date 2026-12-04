@@ -37,7 +37,7 @@ later) is a thin shell that moves opaque byte buffers between transports, the UI
 | ÆTHER Mesh™ | Authenticated peer-to-peer and multi-hop field networking | **Partial**: authenticated single-hop over Wi-Fi/LAN with mDNS discovery. Multi-hop relay not yet |
 | ÆTHER Node™ | Portable relays and ruggedized network appliances | Not started (the Rust core is designed to run on nodes) |
 | ÆTHER Mail™ | Internal encrypted email on organization domains | Not started |
-| ÆTHER Vault™ | Encrypted local storage and digital identity | **Built**: XChaCha20-Poly1305 vault (v1, used by Android), hardware-wrapped key, device identity. **Core v2** (`core/src/vault_v2.rs`): records sealed with the `aether-enc-v2` cascade, with a migration that copies v1 into v2 and keeps the source |
+| ÆTHER Vault™ | Encrypted local storage and digital identity | **Built**: XChaCha20-Poly1305 vault (v1, used by Android), hardware-wrapped key, device identity. **Core v2** (`core/src/vault_v2.rs`): records sealed with the `aether-enc-v2` cascade, with a migration that copies v1 into v2 and keeps the source, and `rekey` to move a vault to a new 512-bit master key (verify before replace; wrong old key leaves the file unchanged) |
 | ÆTHER Command™ | Central device administration and communications management | Not started |
 | ÆTHER Cloud™ | Sync via Cumulus://Cloud MIL™ in government regions or air-gapped | Not started |
 

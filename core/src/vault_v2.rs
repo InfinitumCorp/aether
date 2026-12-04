@@ -225,6 +225,45 @@ pub fn migrate_from_v1(v1_path: &str, v1_key: &[u8], v2_path: &str, master_key: 
     Ok(records.len() as u64)
 }
 
+/// Re-keys a v2 vault in place: every record is decrypted with `old_key`, re-sealed under
+/// `new_key` (a new vault id, so new AAD and new salts and nonces), written to a temporary
+/// file, verified by reopening it, and only then renamed over the original. A wrong `old_key`
+/// is refused before anything is written, and the original file is left unchanged on any
+/// failure. The caller must not hold an open `VaultV2` on `path` while this runs. Returns the
+/// number of records re-keyed.
+pub fn rekey(path: &str, old_key: &[u8], new_key: &[u8]) -> Result<u64, AetherError> {
+    if old_key == new_key {
+        return Err(AetherError::state("new key must differ from the old key"));
+    }
+    let source = VaultV2::open(path, old_key)?;
+    let records = source.read_all()?;
+    let count = records.len() as u64;
+    drop(source);
+
+    let tmp = format!("{path}.rekeying");
+    let _ = fs::remove_file(&tmp);
+    {
+        let target = VaultV2::open(&tmp, new_key)?;
+        for r in &records {
+            target.append(r)?;
+        }
+    }
+    let check = VaultV2::open(&tmp, new_key)?;
+    let copied = check.read_all()?;
+    if copied.len() != records.len() || copied.iter().zip(records.iter()).any(|(a, b)| a.as_slice() != b.as_slice()) {
+        let _ = fs::remove_file(&tmp);
+        return Err(AetherError::vault("rekey verification failed"));
+    }
+    drop(check);
+    // Confirm the old key is no longer needed: the new file must refuse it.
+    if VaultV2::open(&tmp, old_key).is_ok() {
+        let _ = fs::remove_file(&tmp);
+        return Err(AetherError::vault("rekey produced a vault the old key still opens"));
+    }
+    fs::rename(&tmp, path).map_err(AetherError::vault)?;
+    Ok(count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,5 +433,45 @@ mod tests {
         assert!(!Path::new(&v2).exists());
         migrate_from_v1(&v1, &[8u8; 32], &v2, &key(9)).unwrap();
         assert!(migrate_from_v1(&v1, &[8u8; 32], &v2, &key(9)).is_err());
+    }
+
+    #[test]
+    fn rekey_moves_every_record_to_the_new_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = path(&dir, "rekey.vault");
+        {
+            let v = VaultV2::open(&p, &key(1)).unwrap();
+            v.append(b"alpha").unwrap();
+            v.append(b"beta").unwrap();
+        }
+        assert_eq!(rekey(&p, &key(1), &key(2)).unwrap(), 2);
+        assert!(VaultV2::open(&p, &key(1)).is_err(), "old key must stop working");
+        let all = VaultV2::open(&p, &key(2)).unwrap().read_all().unwrap();
+        assert_eq!(all[0].as_slice(), b"alpha");
+        assert_eq!(all[1].as_slice(), b"beta");
+        assert!(!Path::new(&format!("{p}.rekeying")).exists(), "no temporary file left behind");
+    }
+
+    #[test]
+    fn rekey_with_wrong_old_key_leaves_the_file_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = path(&dir, "rekey.vault");
+        VaultV2::open(&p, &key(1)).unwrap().append(b"secret").unwrap();
+        let before = fs::read(&p).unwrap();
+        assert!(rekey(&p, &key(7), &key(2)).is_err());
+        assert_eq!(fs::read(&p).unwrap(), before, "a refused rekey must not touch the vault");
+        assert!(!Path::new(&format!("{p}.rekeying")).exists());
+    }
+
+    #[test]
+    fn rekey_refuses_an_identical_key_and_rewrites_the_ciphertext() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = path(&dir, "rekey.vault");
+        VaultV2::open(&p, &key(1)).unwrap().append(b"same").unwrap();
+        let before = fs::read(&p).unwrap();
+        assert!(rekey(&p, &key(1), &key(1)).is_err());
+        assert_eq!(fs::read(&p).unwrap(), before);
+        rekey(&p, &key(1), &key(3)).unwrap();
+        assert_ne!(fs::read(&p).unwrap(), before, "re-keyed bytes must differ from the old file");
     }
 }
