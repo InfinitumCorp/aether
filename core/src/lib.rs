@@ -31,6 +31,8 @@ pub mod geo;
 mod gpx;
 mod hello;
 mod identity;
+mod inf512;
+mod inf512_vectors;
 mod keydrop;
 mod nav;
 mod outbox;
@@ -69,6 +71,11 @@ pub use fingerprint::{fingerprint, safety_number};
 pub use geo::{describe_endpoint, geo_routing_enabled, set_geo_routing};
 pub use hello::{check_peer_certificate, decode_hello, encode_hello, Hello, PeerCertStatus, PeerCertificate};
 pub use identity::Identity;
+pub use inf512::{
+    info_string, migrate_to_gcm, open_gcm, open_xts, random_master, seal_gcm, seal_xts, tweak_from_sector,
+    xts_raw, Inf5Error, GCM_NONCE_LEN, GCM_TAG_LEN, HEADER_LEN, MAC_LEN, MASTER_LEN, SALT_LEN,
+    XTS_MIN_LEN, XTS_TWEAK_LEN,
+};
 pub use nav::{
     elevation_profile, format_coordinate, from_mgrs, from_utm, geodesic_destination, geodesic_inverse, mercator_unit,
     parse_coordinate, path_length, polygon_area, polygon_perimeter, simplify_track, tile_for_point, tile_origin, tms_row,
