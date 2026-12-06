@@ -35,6 +35,31 @@ pub fn describe_endpoint(endpoint: String) -> String {
     core::describe_endpoint(endpoint)
 }
 
+/// inf512-v1: generates a fresh 64-byte master key (512 bits of key material).
+#[wasm_bindgen(js_name = randomMaster)]
+pub fn random_master() -> Vec<u8> {
+    core::random_master()
+}
+
+/// inf512-v1: seals `plaintext` into an INF5 AES-256-GCM envelope under the
+/// 64-byte `master`, binding `info` into the key derivation and the tag.
+#[wasm_bindgen(js_name = sealGcm)]
+pub fn seal_gcm(master: Vec<u8>, info: String, plaintext: Vec<u8>) -> Result<Vec<u8>, JsError> {
+    core::seal_gcm(&master, &info, &plaintext).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// inf512-v1: opens an INF5 GCM envelope produced by [`seal_gcm`].
+#[wasm_bindgen(js_name = openGcm)]
+pub fn open_gcm(master: Vec<u8>, info: String, envelope: Vec<u8>) -> Result<Vec<u8>, JsError> {
+    core::open_gcm(&master, &info, &envelope).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// True when `bytes` starts with a valid inf512-v1 header (`INF5…`).
+#[wasm_bindgen(js_name = isInf5)]
+pub fn is_inf5(bytes: Vec<u8>) -> bool {
+    core::is_inf5(&bytes)
+}
+
 #[wasm_bindgen]
 pub struct Identity(Arc<core::Identity>);
 

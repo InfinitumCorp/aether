@@ -72,8 +72,8 @@ pub use geo::{describe_endpoint, geo_routing_enabled, set_geo_routing};
 pub use hello::{check_peer_certificate, decode_hello, encode_hello, Hello, PeerCertStatus, PeerCertificate};
 pub use identity::Identity;
 pub use inf512::{
-    info_string, migrate_to_gcm, open_gcm, open_xts, random_master, seal_gcm, seal_xts, tweak_from_sector,
-    xts_raw, Inf5Error, GCM_NONCE_LEN, GCM_TAG_LEN, HEADER_LEN, MAC_LEN, MASTER_LEN, SALT_LEN,
+    info_string, is_inf5, migrate_to_gcm, open_gcm, open_xts, random_master, seal_gcm, seal_xts,
+    tweak_from_sector, xts_raw, Inf5Error, GCM_NONCE_LEN, GCM_TAG_LEN, HEADER_LEN, MAC_LEN, MASTER_LEN, SALT_LEN,
     XTS_MIN_LEN, XTS_TWEAK_LEN,
 };
 pub use nav::{
