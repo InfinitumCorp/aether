@@ -5,19 +5,19 @@
 use std::collections::{HashMap, VecDeque};
 
 /// Maximum queued texts per peer. The oldest is dropped when this is exceeded.
-pub const MAX_QUEUED: usize = 100;
+const MAX_QUEUED: usize = 100;
 
 // Not exported over UniFFI yet: the Android queue is still in Kotlin. Kept (and tested) so the
 // cap and rules are fixed in one place when the export is wired in a later build.
 #[allow(dead_code)]
 #[derive(Debug, Default)]
-pub struct Outbox {
+struct Outbox {
     queues: HashMap<String, VecDeque<String>>,
 }
 
 #[allow(dead_code)]
 impl Outbox {
-    pub fn enqueue(&mut self, peer: &str, text: &str) -> Result<(), &'static str> {
+    fn enqueue(&mut self, peer: &str, text: &str) -> Result<(), &'static str> {
         if peer.is_empty() || text.is_empty() || text.len() > crate::MAX_BODY_BYTES {
             return Err("outbox rejected");
         }
@@ -29,7 +29,7 @@ impl Outbox {
         Ok(())
     }
 
-    pub fn drain(&mut self, peer: &str) -> Vec<String> {
+    fn drain(&mut self, peer: &str) -> Vec<String> {
         self.queues.remove(peer).map(|q| q.into_iter().collect()).unwrap_or_default()
     }
 }

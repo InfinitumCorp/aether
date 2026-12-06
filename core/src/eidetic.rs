@@ -277,6 +277,7 @@ pub fn eidetic_open_review(search_id: String, searcher: String) -> Result<Review
 /// decided once, and a confirmation must name one of the reported candidates.
 #[allow(clippy::too_many_arguments)] // UniFFI takes flat arguments; one record per field keeps the FFI surface stable.
 #[uniffi::export]
+#[allow(clippy::too_many_arguments)]
 pub fn eidetic_decide(
     review: Review,
     result: MatchResult,

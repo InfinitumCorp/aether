@@ -15,12 +15,18 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Holds the 32-byte data key that opens every ÆTHER vault.
+ * Holds the data key that opens every ÆTHER vault.
  *
  * The data key is random, generated once, and stored on disk only wrapped
  * (AES-256-GCM) by a non-exportable Android Keystore key, StrongBox-backed
  * where the device has a secure element. Raw key bytes exist in memory only
  * while a vault is being opened by the Rust core.
+ *
+ * Keys are [KEY_LEN] bytes (the inf512-v1 master length, 512 bits of key
+ * material). Keys created before inf512-v1 were 32 bytes; those unwrap to their
+ * original size and the Rust core migrates the vaults they open in place,
+ * re-keying under an HKDF stretch of the same secret — this class never needs
+ * to know which generation a stored blob is.
  */
 class KeyWrapper(private val context: Context) {
     private val wrappedFile = File(context.noBackupFilesDir, "vault.key")
@@ -37,7 +43,7 @@ class KeyWrapper(private val context: Context) {
             cipher.updateAAD(AAD)
             return cipher.doFinal(blob, IV_LEN, blob.size - IV_LEN)
         }
-        val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val key = ByteArray(KEY_LEN).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, master)
         cipher.updateAAD(AAD)
@@ -49,9 +55,10 @@ class KeyWrapper(private val context: Context) {
     }
 
     /**
-     * A random 32-byte key for one burner number, wrapped by its own Keystore key [alias]
-     * and stored at [file]. [destroyScoped] deletes both, crypto-shredding everything
-     * encrypted under it even if the ciphertext survives on flash.
+     * A random [KEY_LEN]-byte key for one burner number, wrapped by its own Keystore key
+     * [alias] and stored at [file]. Older burner keys were 32 bytes and unwrap to that;
+     * their vaults migrate exactly like the main one. [destroyScoped] deletes both,
+     * crypto-shredding everything encrypted under it even if the ciphertext survives on flash.
      */
     fun scopedKey(alias: String, file: File): ByteArray {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -63,7 +70,7 @@ class KeyWrapper(private val context: Context) {
             cipher.updateAAD(SCOPED_AAD)
             return cipher.doFinal(blob, IV_LEN, blob.size - IV_LEN)
         }
-        val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val key = ByteArray(KEY_LEN).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, wrapping)
         cipher.updateAAD(SCOPED_AAD)
@@ -132,6 +139,8 @@ class KeyWrapper(private val context: Context) {
         const val ALIAS = "aether.vault.master.v1"
         const val TRANSFORM = "AES/GCM/NoPadding"
         const val IV_LEN = 12
+        /** inf512-v1 master length: 64 bytes (512 bits of key material). */
+        const val KEY_LEN = 64
         val AAD = "AETHER-VAULT-KEY-v1".toByteArray()
         val SCOPED_AAD = "AETHER-BURNER-KEY-v1".toByteArray()
     }
