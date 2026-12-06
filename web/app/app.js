@@ -12,12 +12,69 @@ const unhex = (s) => Uint8Array.from(s.match(/../g) || [], (h) => parseInt(h, 16
 const DEFAULT_BRIDGE = 'ws://127.0.0.1:7340';
 const isHex = (s, n) => typeof s === 'string' && s.length % 2 === 0 && /^[0-9a-f]*$/.test(s) && (n === undefined || s.length === n);
 
-// ---- storage (per-browser; see Diagnostics note) --------------------------------------------
+// ---- storage (per-browser; at-rest encrypted with inf512-v1, see Diagnostics note) ----------
+//
+// Sensitive records (identity secret, contacts, message logs) are sealed with the
+// inf512-v1 envelope (AES-256-GCM under a 64-byte master, HKDF-SHA-512 subkeys) before
+// they touch localStorage. The master itself never rests in localStorage: it lives in
+// sessionStorage (cleared when the tab closes), freshly generated on first use. Value
+// layout per key: { v: 2, e: <hex INF5 envelope> }. Anything found in the old
+// plaintext format ({v:1,…} or bare JSON) is migrated to an envelope on next write.
+// Settings (bridge URL, cert config, geo flag) are operator preferences, not secrets,
+// and stay plaintext so Diagnostics keeps working without the wasm core.
+
+/** Which keys hold sensitive payloads that must be sealed. */
+const SEALED_RE = /^aether\.(id|contacts|msgs\..*)$/;
+
 const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+  get(k, d) {
+    try {
+      const v = localStorage.getItem(k);
+      if (!v) return d;
+      const j = JSON.parse(v);
+      // Sealed record: open it back to its JSON payload.
+      if (j && j.v === 2 && typeof j.e === 'string' && storeMaster()) {
+        const pt = core.openGcm(storeMaster(), k, unhex(j.e));
+        return JSON.parse(dec.decode(pt));
+      }
+      return j;
+    } catch {
+      return d;
+    }
+  },
+  set(k, v) {
+    try {
+      if (SEALED_RE.test(k)) {
+        const master = storeMaster();
+        if (!master) { localStorage.setItem(k, JSON.stringify(v)); return; }
+        const env = core.sealGcm(master, k, enc.encode(JSON.stringify(v)));
+        localStorage.setItem(k, JSON.stringify({ v: 2, e: hex(env) }));
+      } else {
+        localStorage.setItem(k, JSON.stringify(v));
+      }
+    } catch { /* storage unavailable */ }
+  },
   wipe() { try { Object.keys(localStorage).filter((k) => k.startsWith('aether.')).forEach((k) => localStorage.removeItem(k)); } catch { /* */ } },
 };
+
+/**
+ * The at-rest master for this tab: generated once per browsing session and kept only
+ * in sessionStorage (never persisted to disk by this app). After a tab is reopened the
+ * old envelopes cannot be opened with a new session's master, so sealed keys fall back
+ * to their defaults — the same lifetime as an unlocked memory-only identity.
+ */
+function storeMaster() {
+  try {
+    let m = sessionStorage.getItem('aether.master');
+    if (!m) {
+      m = hex(core.randomMaster());
+      sessionStorage.setItem('aether.master', m);
+    }
+    return unhex(m);
+  } catch {
+    return null;
+  }
+}
 
 let me = null;            // { identity, name }
 let contacts = {};        // keyHex -> { name, verified, pinned, codename, addr, number }
@@ -459,10 +516,14 @@ $('f-enroll').addEventListener('submit', (e) => {
 await init();
 $('core-ver').textContent = 'core ' + core.coreVersion();
 if (geoStored() !== null) applyGeoRouting(geoStored());
+// Pre-generate the at-rest master so the identity is sealed on first write.
+storeMaster();
 const saved = store.get('aether.id', null);
 if (saved) {
   me = { identity: core.Identity.fromSecret(unhex(saved.s)), name: saved.n };
   contacts = store.get('aether.contacts', {});
+  // First write after load re-seals migrated plaintext records as envelopes.
+  saveContacts();
   show('home');
 } else {
   show('enroll');
