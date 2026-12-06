@@ -48,7 +48,7 @@ impl Value {
     pub fn get(&self, key: &str) -> Value {
         debug_assert!(self.raw.starts_with('{'));
         for pair in split_commas(&self.raw[1..self.raw.len() - 1]) {
-            if let Some(colon) = find_top_level_colon(&pair) {
+            if let Some(colon) = find_top_level_colon(pair) {
                 let k = Value::new(pair[..colon].trim());
                 if k.as_str() == Some(key) {
                     return Value::new(pair[colon + 1..].trim());
@@ -67,9 +67,8 @@ impl std::ops::Index<&str> for Value {
     type Output = Value;
     fn index(&self, key: &str) -> &Value {
         // `get` panics on a missing key; box so Index can hand back a reference.
-        match self.get(key) {
-            v => Box::leak(Box::new(v)),
-        }
+        let v = self.get(key);
+        Box::leak(Box::new(v))
     }
 }
 

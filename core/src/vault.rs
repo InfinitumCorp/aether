@@ -240,7 +240,8 @@ impl Vault {
         let master = Zeroizing::new(key);
         if master.len() != inf5::MASTER_LEN {
             // Legacy key lengths are accepted only to run migration below.
-            if !(master.len() == 32 && File::open(&path).map(|f| f.metadata().ok().map_or(false, |m| m.len() >= 8)).unwrap_or(false)
+            if !(master.len() == 32
+                && File::open(&path).is_ok_and(|f| f.metadata().is_ok_and(|m| m.len() >= 8))
                 && magic_of(std::path::Path::new(&path)) == Some(*LEGACY_MAGIC))
             {
                 return Err(AetherError::InvalidKey);
@@ -572,7 +573,7 @@ mod tests {
         let legacy_key = vec![3u8; 32];
         write_legacy_vault(&p, &legacy_key, &[b"payload"]);
         Vault::open(p.clone(), legacy_key.clone()).unwrap();
-        let other = derive_master_from_legacy(&vec![4u8; 32]);
+        let other = derive_master_from_legacy(&[4u8; 32]);
         assert!(matches!(
             Vault::open(p, other),
             Err(AetherError::InvalidKey) | Err(AetherError::Vault { .. })

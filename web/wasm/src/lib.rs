@@ -127,12 +127,13 @@ impl Handshake {
 }
 
 /// A decrypted envelope.
-#[wasm_bindgen(getter_with_clone)]
+#[wasm_bindgen]
 pub struct Message {
     /// 1 text, 2 receipt, 3 ping, 4 key drop, 5 burn, 6 position, 7 field.
     pub kind: u8,
     #[wasm_bindgen(js_name = sentAtMs)]
     pub sent_at_ms: f64,
+    #[wasm_bindgen(getter_with_clone)]
     pub body: String,
 }
 
@@ -279,7 +280,7 @@ pub struct PeerCert {
 /// Checks a peer's certificate (empty = none) against trusted CA keys (concatenated 32-byte keys).
 #[wasm_bindgen(js_name = checkPeerCertificate)]
 pub fn check_peer_certificate(certificate: Vec<u8>, trusted_ca_keys: Vec<u8>, peer_public_key: Vec<u8>, now_ms: f64) -> PeerCert {
-    let cas = trusted_ca_keys.chunks_exact(32).map(<[u8]>::to_vec).collect();
+    let cas: Vec<Vec<u8>> = trusted_ca_keys.as_chunks::<32>().0.iter().map(|c| c.to_vec()).collect();
     let c = core::check_peer_certificate((!certificate.is_empty()).then_some(certificate), cas, peer_public_key, now_ms as u64);
     let status = match c.status {
         core::PeerCertStatus::Absent => "absent",
@@ -296,16 +297,19 @@ pub fn check_peer_certificate(certificate: Vec<u8>, trusted_ca_keys: Vec<u8>, pe
     }
 }
 
-#[wasm_bindgen(getter_with_clone)]
+#[wasm_bindgen]
 pub struct CertInfo {
+    #[wasm_bindgen(getter_with_clone)]
     pub label: String,
+    #[wasm_bindgen(getter_with_clone)]
     pub profile: String,
+    #[wasm_bindgen(getter_with_clone)]
     pub serial: String,
-    #[wasm_bindgen(js_name = devicePublicKey)]
+    #[wasm_bindgen(js_name = devicePublicKey, getter_with_clone)]
     pub device_public_key: Vec<u8>,
     #[wasm_bindgen(js_name = notAfterMs)]
     pub not_after_ms: f64,
-    #[wasm_bindgen(js_name = caKeyId)]
+    #[wasm_bindgen(js_name = caKeyId, getter_with_clone)]
     pub ca_key_id: String,
 }
 

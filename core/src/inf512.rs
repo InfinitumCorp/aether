@@ -205,6 +205,7 @@ pub(crate) fn seal_gcm_with(
 
 /// Test/deterministic variant of [`seal_gcm`] with caller-provided salt and nonce
 /// (mirrors the reference `TestOverrides`), producing byte-exact vector envelopes.
+#[cfg(test)]
 pub fn seal_gcm_known(
     master: &[u8],
     info: &str,
@@ -549,7 +550,7 @@ mod tests {
         env[last_ct] ^= 0x01;
         assert!(matches!(open_gcm(&master, &info, &env), Err(Inf5Error::AuthFailed)));
 
-        let mut xenv = seal_xts(&master, &info, &vec![3u8; 64], &tweak_from_sector(9)).unwrap();
+        let mut xenv = seal_xts(&master, &info, &[3u8; 64], &tweak_from_sector(9)).unwrap();
         let mid = xenv.len() - MAC_LEN - 3;
         xenv[mid] ^= 0x80;
         assert!(matches!(open_xts(&master, &info, &xenv), Err(Inf5Error::AuthFailed)));
@@ -591,7 +592,7 @@ mod tests {
         let long = vec![1u8; 65];
         let info = info_string("p", "pp", "id").unwrap();
         assert_eq!(seal_gcm(&short, &info, b"x"), Err(Inf5Error::MasterLength));
-        assert_eq!(open_gcm(&long, &info, &vec![0u8; 100]), Err(Inf5Error::MasterLength));
+        assert_eq!(open_gcm(&long, &info, &[0u8; 100]), Err(Inf5Error::MasterLength));
         assert_eq!(random_master().len(), 64);
     }
 

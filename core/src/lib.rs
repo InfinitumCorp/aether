@@ -32,9 +32,11 @@ mod gpx;
 mod hello;
 mod identity;
 mod inf512;
+#[cfg(test)]
 mod inf512_vectors;
 mod keydrop;
 mod nav;
+#[cfg(test)]
 mod outbox;
 mod revocation;
 mod session;
