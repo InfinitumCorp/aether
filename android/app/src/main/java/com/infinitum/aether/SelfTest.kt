@@ -68,14 +68,14 @@ object SelfTest {
         }
         check("Vault persistence") {
             val f = File(scratch, "selftest.vault").apply { delete() }
-            val key = ByteArray(32) { 7 }
+            val key = ByteArray(64) { 7 }
             Vault.open(f.path, key).use { it.append("persist".toByteArray()) }
             val back = Vault.open(f.path, key).use { it.readAll() }
             require(back.size == 1 && back[0].decodeToString() == "persist")
-            val wrong = try { Vault.open(f.path, ByteArray(32) { 8 }); false } catch (e: AetherException.InvalidKey) { true }
+            val wrong = try { Vault.open(f.path, ByteArray(64) { 8 }); false } catch (e: AetherException.InvalidKey) { true }
             require(wrong) { "wrong key accepted" }
             f.delete()
-            "reopened 1 record; wrong key refused"
+            "reopened 1 record; wrong key refused (inf512-v1, 64-byte master)"
         }
         listOf(alice, bob, i, r).forEach { it.destroy() }
         aliceSession?.destroy(); bobSession?.destroy()

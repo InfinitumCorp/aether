@@ -276,6 +276,7 @@ pub fn eidetic_open_review(search_id: String, searcher: String) -> Result<Review
 /// Records a reviewer's decision. The person who ran the search cannot decide it, a review is
 /// decided once, and a confirmation must name one of the reported candidates.
 #[uniffi::export]
+#[allow(clippy::too_many_arguments)]
 pub fn eidetic_decide(
     review: Review,
     result: MatchResult,

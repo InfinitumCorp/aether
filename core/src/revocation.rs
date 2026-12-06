@@ -100,13 +100,15 @@ pub fn revocation_status(
     if now_ms > expires_at_ms || issued_at_ms > now_ms.saturating_add(SKEW_MS) {
         return RevocationStatus::Stale;
     }
-    if serials.iter().any(|s| *s == serial) {
+    if serials.contains(&serial) {
         return RevocationStatus::Revoked;
     }
     RevocationStatus::NotRevoked
 }
 
-fn parse(snapshot: &[u8]) -> Option<(&[u8], &[u8], u64, u64, Vec<[u8; 16]>)> {
+type SnapshotParts<'a> = (&'a [u8], &'a [u8], u64, u64, Vec<[u8; 16]>);
+
+fn parse(snapshot: &[u8]) -> Option<SnapshotParts<'_>> {
     if snapshot.len() < 12 + 8 + 8 + 8 + 4 + SIG_LEN || !snapshot.starts_with(MAGIC) {
         return None;
     }

@@ -366,7 +366,7 @@ fn reject_name(name: &[u8]) -> Option<ArchiveFault> {
     if name.is_empty() || name.len() > MAX_NAME || name.contains(&0) || std::str::from_utf8(name).is_err() {
         return Some(ArchiveFault::Path);
     }
-    if name.iter().any(|b| *b == b'\\')
+    if name.contains(&b'\\')
         || name[0] == b'/'
         || name.windows(2).any(|w| w[1] == b':' && w[0].is_ascii_alphabetic())
     {

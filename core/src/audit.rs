@@ -45,7 +45,7 @@ fn looks_biometric(detail: &str) -> bool {
     if lower.contains("data:image") || lower.contains("embedding") || lower.contains("template=") || lower.contains("vector=") {
         return true;
     }
-    let numbers = detail.split(|c: char| c == ',' || c == ' ' || c == ';' || c == '[' || c == ']').filter(|t| t.parse::<f64>().is_ok()).count();
+    let numbers = detail.split([',', ' ', ';', '[', ']']).filter(|t| t.parse::<f64>().is_ok()).count();
     if numbers > 16 {
         return true;
     }

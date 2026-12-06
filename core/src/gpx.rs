@@ -353,6 +353,7 @@ fn esc(s: &str) -> String {
     o
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_point(out: &mut String, tag: &str, lat: f64, lon: f64, ele: Option<f64>, time: Option<i64>, w: Option<&Waypoint>, indent: &str) {
     out.push_str(&format!("{indent}<{tag} lat=\"{lat:.7}\" lon=\"{lon:.7}\">"));
     if let Some(e) = ele {
