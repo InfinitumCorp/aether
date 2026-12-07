@@ -276,6 +276,40 @@ mod tests {
         dir.path().join(name).to_string_lossy().into_owned()
     }
 
+    /// Writes a legacy AETHERV1 vault by hand. Since inf512-v1 (main), `Vault::open`
+    /// only accepts 32-byte keys for *existing* legacy files, so tests build the bytes
+    /// directly instead of creating one through the API.
+    fn write_legacy_v1(p: &str, key: &[u8], records: &[&[u8]]) {
+        use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+        use chacha20poly1305::XNonce;
+        use chacha20poly1305::XChaCha20Poly1305;
+        let cipher = XChaCha20Poly1305::new_from_slice(key).unwrap();
+        let mut vault_id = [0u8; 16];
+        OsRng.fill_bytes(&mut vault_id);
+        let mut n = [0u8; 24];
+        OsRng.fill_bytes(&mut n);
+        let check_aad = [b"check".as_slice(), &vault_id].concat();
+        let tag = cipher.encrypt(XNonce::from_slice(&n), Payload { msg: &[], aad: &check_aad }).unwrap();
+        let magic = b"AETHERV1";
+        let mut out = Vec::new();
+        out.extend_from_slice(magic);
+        out.extend_from_slice(&vault_id);
+        out.extend_from_slice(&n);
+        out.extend_from_slice(&tag);
+        for (index, rec) in records.iter().enumerate() {
+            let mut nonce = [0u8; 24];
+            OsRng.fill_bytes(&mut nonce);
+            let mut aad = [0u8; 16 + 8];
+            aad[..16].copy_from_slice(&vault_id);
+            aad[16..].copy_from_slice(&(index as u64).to_be_bytes());
+            let ct = cipher.encrypt(XNonce::from_slice(&nonce), Payload { msg: rec, aad: &aad }).unwrap();
+            out.extend_from_slice(&(ct.len() as u32).to_be_bytes());
+            out.extend_from_slice(&nonce);
+            out.extend_from_slice(&ct);
+        }
+        std::fs::write(p, out).unwrap();
+    }
+
     #[test]
     fn round_trip_and_reopen() {
         let dir = tempfile::tempdir().unwrap();
@@ -310,7 +344,7 @@ mod tests {
     fn v1_file_is_not_opened_as_v2() {
         let dir = tempfile::tempdir().unwrap();
         let p = path(&dir, "v1.vault");
-        Vault::open(p.clone(), vec![3u8; 32]).unwrap().append(b"legacy".to_vec()).unwrap();
+        write_legacy_v1(&p, &[3u8; 32], &[b"legacy"]);
         assert!(VaultV2::open(&p, &key(3)).is_err());
     }
 
@@ -407,12 +441,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let v1 = path(&dir, "v1.vault");
         let v2 = path(&dir, "v2.vault");
-        {
-            let old = Vault::open(v1.clone(), vec![8u8; 32]).unwrap();
-            old.append(b"one".to_vec()).unwrap();
-            old.append(b"two".to_vec()).unwrap();
-            old.append(vec![0u8; 0]).unwrap();
-        }
+        write_legacy_v1(&v1, &[8u8; 32], &[b"one", b"two", b""]);
         let n = migrate_from_v1(&v1, &[8u8; 32], &v2, &key(9)).unwrap();
         assert_eq!(n, 3);
         assert!(Path::new(&v1).exists(), "v1 source must be kept");
@@ -428,7 +457,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let v1 = path(&dir, "v1.vault");
         let v2 = path(&dir, "v2.vault");
-        Vault::open(v1.clone(), vec![8u8; 32]).unwrap().append(b"x".to_vec()).unwrap();
+        write_legacy_v1(&v1, &[8u8; 32], &[b"x"]);
         assert!(migrate_from_v1(&v1, &[1u8; 32], &v2, &key(9)).is_err());
         assert!(!Path::new(&v2).exists());
         migrate_from_v1(&v1, &[8u8; 32], &v2, &key(9)).unwrap();
