@@ -16,8 +16,11 @@
 //! aether-ca register-ca --key ca.key --label "Org CA"               # records an existing CA
 //! aether-ca sign        ... --register                              # records cert + enrols device
 //! aether-ca revoke      --serial <32 hex> [--reason TEXT]
+//! aether-ca revoke-device --device <64 hex> [--reason TEXT]   # the key and all its certificates
+//! aether-ca retire-ca   --key ca.key                          # this CA issues nothing new
 //! aether-ca status      --serial <32 hex>                           # valid|revoked|expired|unknown
 //! aether-ca verify      ... --online                                # also fails if revoked
+//! aether-ca verify      ... --snapshot snap.bin                     # offline: fails unless the signed snapshot says not revoked
 //! ```
 //!
 //! Registry access reads `AETHER_SUPABASE_URL` (default: the Infinitum Corp project) and
@@ -43,7 +46,10 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aether_core::{decode_device_certificate, verify_device_certificate, CertProfile, CertificateAuthority, DeviceCertificate};
+use aether_core::{
+    decode_device_certificate, revocation_status, verify_device_certificate, CertProfile, CertificateAuthority, DeviceCertificate,
+    RevocationStatus,
+};
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -195,7 +201,7 @@ fn cert_json(c: &DeviceCertificate, extra: &str) -> String {
 }
 
 fn run(args: &[String]) -> Result<String, String> {
-    let cmd = args.first().ok_or("usage: aether-ca [--geo on|off|status] init|sign|verify|info|register-ca|revoke|status|snapshot [flags]")?;
+    let cmd = args.first().ok_or("usage: aether-ca [--geo on|off|status] init|sign|verify|info|register-ca|revoke|revoke-device|retire-ca|status|snapshot [flags]")?;
     let mut flags = HashMap::new();
     let mut it = args[1..].iter();
     while let Some(k) = it.next() {
@@ -267,7 +273,20 @@ fn run(args: &[String]) -> Result<String, String> {
                     return Err(format!("certificate {} is {status} in the registry", c.serial));
                 }
             }
-            Ok(cert_json(&c, "\"valid\":true,"))
+            let mut extra = String::from("\"valid\":true,");
+            if let Some(path) = flags.get("snapshot") {
+                // Offline check against a CA-signed revocation snapshot. Fail closed: a snapshot
+                // that is malformed, untrusted, badly signed or past its expiry refuses the device.
+                let snapshot = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+                let serial: [u8; 16] = unhex(&c.serial)?.as_slice().try_into().map_err(|_| "certificate serial is malformed".to_string())?;
+                let ca_public: [u8; 32] = unhex(&need("ca")?)?.as_slice().try_into().map_err(|_| "CA public key must be 32 bytes".to_string())?;
+                let status = revocation_status(serial, &snapshot, &[ca_public], now_ms());
+                if status != RevocationStatus::NotRevoked {
+                    return Err(format!("certificate {} is refused by the revocation snapshot: {status}", c.serial));
+                }
+                extra.push_str("\"snapshot\":\"not revoked\",");
+            }
+            Ok(cert_json(&c, &extra))
         }
         "revoke" => {
             let serial = need("serial")?;
@@ -279,6 +298,30 @@ fn run(args: &[String]) -> Result<String, String> {
                 return Err(format!("{serial} is unknown or already revoked"));
             }
             Ok(format!("{{\"revoked\":true,\"serial\":{}}}", json_str(&serial)))
+        }
+        "revoke-device" => {
+            // Revokes the device's key: every certificate bound to it stops verifying online, and
+            // no new certificate can be issued for it.
+            let device = need("device")?;
+            if device.len() != 64 || !device.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("--device expects the 64 hex characters of the device key".into());
+            }
+            let reason = flags.get("reason").map(|r| json_str(r)).unwrap_or_else(|| "null".into());
+            let body = format!("{{\"p_public_key_hex\":{},\"p_reason\":{reason}}}", json_str(&device.to_ascii_lowercase()));
+            let n: u64 = registry::rpc("aether_revoke_device", &body)?
+                .trim()
+                .parse()
+                .map_err(|_| "registry returned an unexpected answer to aether_revoke_device".to_owned())?;
+            Ok(format!("{{\"revoked\":true,\"device\":{},\"certificates_revoked\":{n}}}", json_str(&device.to_ascii_lowercase())))
+        }
+        "retire-ca" => {
+            // Stops this CA issuing new certificates. Certificates it already issued keep their status.
+            let ca = load_ca(&need("key")?)?;
+            let body = format!("{{\"p_key_id\":{}}}", json_str(&ca.key_id()));
+            if registry::rpc("aether_retire_ca", &body)?.trim() != "true" {
+                return Err(format!("CA {} is unknown or already retired", ca.key_id()));
+            }
+            Ok(format!("{{\"retired\":true,\"ca_key_id\":{}}}", json_str(&ca.key_id())))
         }
         "status" => Ok(registry_status(&need("serial")?)?.1),
         "info" => {
@@ -516,5 +559,59 @@ mod tests {
         let err = run(&args).unwrap_err();
         assert_eq!(err, "revocation snapshot is malformed");
         assert!(!err.contains("0200"));
+    }
+
+    #[test]
+    fn verify_with_snapshot_refuses_a_listed_serial_and_accepts_an_empty_list() {
+        use aether_core::{CertProfile, CertificateAuthority};
+        let dir = tempfile::tempdir().unwrap();
+        let ca = CertificateAuthority::generate();
+        let now = super::now_ms();
+        let device = vec![7u8; 32];
+        let cert = ca.issue(device.clone(), "NODE".into(), CertProfile::Node, now - 1000, now + 3_600_000).unwrap();
+        let serial = aether_core::decode_device_certificate(cert.clone()).unwrap().serial;
+        let serials = dir.path().join("serials.txt");
+        let snap = dir.path().join("snap.bin");
+        let snapshot_args = |serials_path: &std::path::Path| -> Vec<String> {
+            vec![
+                "snapshot".into(),
+                "--key".into(),
+                dir.path().join("ca.key").display().to_string(),
+                "--serials".into(),
+                serials_path.display().to_string(),
+                "--issued-at".into(),
+                (now - 1000).to_string(),
+                "--expires-at".into(),
+                (now + 3_600_000).to_string(),
+                "--out".into(),
+                snap.display().to_string(),
+            ]
+        };
+        std::fs::write(dir.path().join("ca.key"), hex(&ca.export_secret())).unwrap();
+        let verify_args = |cert_hex: &str| -> Vec<String> {
+            vec![
+                "verify".into(),
+                "--cert".into(),
+                cert_hex.into(),
+                "--ca".into(),
+                hex(&ca.public_key()),
+                "--device".into(),
+                hex(&device),
+                "--snapshot".into(),
+                snap.display().to_string(),
+            ]
+        };
+
+        std::fs::write(&serials, "").unwrap();
+        run(&snapshot_args(&serials)).unwrap();
+        let ok = run(&verify_args(&hex(&cert))).unwrap();
+        assert!(ok.contains("\"snapshot\":\"not revoked\""), "{ok}");
+
+        std::fs::write(&serials, format!("{serial}
+")).unwrap();
+        run(&snapshot_args(&serials)).unwrap();
+        let err = run(&verify_args(&hex(&cert))).unwrap_err();
+        assert!(err.contains("refused by the revocation snapshot"), "{err}");
+        assert!(err.contains("certificate serial is revoked"), "{err}");
     }
 }

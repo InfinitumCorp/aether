@@ -21,6 +21,7 @@ uniffi::setup_scaffolding!();
 
 mod audit;
 mod burner;
+pub mod cascade;
 mod devicecert;
 mod eidetic;
 mod envelope;
@@ -36,14 +37,22 @@ mod inf512;
 mod inf512_vectors;
 mod keydrop;
 mod nav;
-#[cfg(test)]
-mod outbox;
+pub mod outbox;
 mod revocation;
 mod session;
 mod tak;
 mod vault;
+pub mod vault_v2;
+pub mod hybrid;
+pub mod classical;
+pub mod bundle;
+pub mod mail;
+pub mod msg;
+pub mod ratchet;
+pub mod group;
+pub mod link;
 
-pub use audit::{audit_append, audit_verify, AuditEntry};
+pub use audit::{audit_append, audit_append_keyed, audit_verify, audit_verify_keyed, AuditEntry};
 pub use eidetic::{
     eidetic_authorize, eidetic_check_enrollment, eidetic_decide, eidetic_match, eidetic_open_review, EideticDataset,
     EideticPurpose, EideticRole, EnrolledTemplate, MatchCandidate, MatchResult, PolicyDecision, Review, ReviewOutcome,
@@ -68,6 +77,7 @@ pub use devicecert::{
     MAX_CERT_LABEL_BYTES,
 };
 pub use envelope::{ChatMessage, MessageKind, MAX_BODY_BYTES};
+pub use outbox::{Outbox, OutboxItem, DEFAULT_TTL_MS, MAX_QUEUED};
 pub use error::AetherError;
 pub use fingerprint::{fingerprint, safety_number};
 pub use geo::{describe_endpoint, geo_routing_enabled, set_geo_routing};

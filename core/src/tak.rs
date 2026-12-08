@@ -109,7 +109,8 @@ pub(crate) fn classify_tak_xml(bytes: &[u8]) -> TakClass {
                 return TakClass::Malformed { fault: TakFault::NotXml };
             }
             Ok(Event::Text(t)) => {
-                if closed && !t.as_ref().iter().all(|b| b.is_ascii_whitespace()) {
+                let text: &[u8] = t.as_ref();
+                if closed && !text.iter().all(|b| b.is_ascii_whitespace()) {
                     return TakClass::Malformed { fault: TakFault::NotXml };
                 }
             }
@@ -488,8 +489,8 @@ mod tests {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn stored() -> zip::write::FileOptions<'static, ()> {
-        zip::write::FileOptions::<()>::default().compression_method(zip::CompressionMethod::Stored)
+    fn stored() -> zip::write::SimpleFileOptions {
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -509,7 +510,7 @@ mod tests {
         let link = zip_bytes(|z| z.add_symlink("link", "target", stored()));
         assert!(matches!(inspect_tak_archive(&link), ArchiveClass::Rejected { fault: ArchiveFault::Link }));
         let enc = zip_bytes(|z| {
-            z.start_file("secret.txt", stored().with_deprecated_encryption(b"lab"))?;
+            z.start_file("secret.txt", stored().with_deprecated_encryption(b"lab")?)?;
             z.write_all(b"x")?;
             Ok(())
         });
@@ -525,7 +526,7 @@ mod tests {
         });
         assert!(matches!(inspect_tak_archive(&many), ArchiveClass::Rejected { fault: ArchiveFault::TooManyEntries }));
         let huge = zip_bytes(|z| {
-            z.start_file("big.bin", zip::write::FileOptions::<()>::default())?;
+            z.start_file("big.bin", zip::write::SimpleFileOptions::default())?;
             z.write_all(&vec![0u8; 8_388_609])?;
             Ok(())
         });

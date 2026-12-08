@@ -106,9 +106,10 @@ pub fn revocation_status(
     RevocationStatus::NotRevoked
 }
 
-type SnapshotParts<'a> = (&'a [u8], &'a [u8], u64, u64, Vec<[u8; 16]>);
+/// Parsed snapshot: (signed body, signature, issued_at_ms, expires_at_ms, revoked serials).
+type ParsedSnapshot<'a> = (&'a [u8], &'a [u8], u64, u64, Vec<[u8; 16]>);
 
-fn parse(snapshot: &[u8]) -> Option<SnapshotParts<'_>> {
+fn parse(snapshot: &[u8]) -> Option<ParsedSnapshot<'_>> {
     if snapshot.len() < 12 + 8 + 8 + 8 + 4 + SIG_LEN || !snapshot.starts_with(MAGIC) {
         return None;
     }

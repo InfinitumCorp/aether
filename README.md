@@ -124,6 +124,15 @@ cd core && cargo run --features registry --bin aether-ca -- sign --key ca.key --
 cd android && ./gradlew assembleDebug
 ```
 
+Registry database tests (RLS, grants, revocation, CA retirement) run against a throwaway PostgreSQL:
+
+```bash
+cd supabase/tests && npm install && npm run test:local   # starts PostgreSQL itself
+```
+
+`aether-ca revoke-device --device <64 hex>` revokes a device key and every certificate bound to it;
+`aether-ca retire-ca --key ca.key` stops a CA issuing new certificates. See [docs/PROGRESS.md](docs/PROGRESS.md).
+
 Gradle runs `cargoNdkBuild` (Rust → `libaether_core.so` for arm64-v8a and x86_64),
 `cargoHostBuild` and `uniffiBindgen` (Kotlin bindings) before every build.
 
