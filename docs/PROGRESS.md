@@ -34,6 +34,8 @@ Checks on this branch (13 Dec 2026, host Rust 1.100.1):
   identity / sign / verify / snapshot smoke test passed. The archive is not committed (`dist/` is gitignored)
 - `cd supabase/tests && npm run test:local`: 30 passed. The local runner now names `registry.test.mjs`,
   which is what Node 22 accepts. `node --test .` failed with "Could not find '.'"
+- Browser bundle rebuilt with wasm-bindgen 0.2.100 against core 0.2.0. `strings` on
+  `web/app/pkg/aether_web_bg.wasm` shows `0.2.0 (handshake v`. The glue script is unchanged
 
 ## Backend log (branch `feat/aether-mil-backend-12h`)
 
