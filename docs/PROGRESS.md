@@ -32,6 +32,8 @@ Checks on this branch (13 Dec 2026, host Rust 1.100.1):
 - `cargo deny check licenses` on `core/` (all features) and `web/wasm`: passed
 - `packaging/package-release.sh`: built `aether-mil-0.2.0-x86_64-unknown-linux-gnu.tar.gz` and its
   identity / sign / verify / snapshot smoke test passed. The archive is not committed (`dist/` is gitignored)
+- `cd supabase/tests && npm run test:local`: 30 passed. The local runner now names `registry.test.mjs`,
+  which is what Node 22 accepts. `node --test .` failed with "Could not find '.'"
 
 ## Backend log (branch `feat/aether-mil-backend-12h`)
 
