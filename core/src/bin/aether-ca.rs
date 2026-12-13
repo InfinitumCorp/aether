@@ -1,12 +1,17 @@
 //! `aether-ca`: issue and check ÆTHER device certificates (modelled on cfssl's CLI).
 //!
 //! ```text
-//! aether-ca init   --key ca.key                                  # new CA; prints its public key
-//! aether-ca sign   --key ca.key --device <64 hex> --label NAME
-//!                  [--profile node|relay|operator] [--expiry 8760h] # prints the certificate
-//! aether-ca verify --ca <64 hex> --device <64 hex> --cert <hex>  # checks a certificate now
-//! aether-ca info   --cert <hex>                                  # decodes without verifying
+//! aether-ca init     --key ca.key                                # new CA; prints its public key
+//! aether-ca identity --out device.key                           # new device key; prints only the public key
+//! aether-ca sign     --key ca.key --device <64 hex> --label NAME
+//!                    [--profile node|relay|operator] [--expiry 8760h] # prints the certificate
+//! aether-ca verify   --ca <64 hex> --device <64 hex> --cert <hex>  # checks a certificate now
+//! aether-ca info     --cert <hex>                                # decodes without verifying
 //! ```
+//!
+//! `identity` writes the 32-byte device secret as 64 hex characters and refuses to overwrite an
+//! existing file. On Unix the file mode is `0600`. Stdout is the public key and fingerprint only.
+//! Pass that public key to `sign --device`. Do not pass the secret file as `--device`.
 //!
 //! With the `registry` feature (`cargo run --features registry --bin aether-ca -- ...`) the
 //! tool also keeps the Supabase certificate registry (schema `aether`) up to date:
@@ -28,7 +33,8 @@
 //! Never pass the key on the command line or commit it.
 //!
 //! Output is one JSON object on stdout, like cfssl. The CA key file holds the 32-byte secret
-//! seed in hex; keep it offline.
+//! seed in hex and, on Unix, mode `0600`. Keep it offline. The snapshot command prints the fixed
+//! phrase `wrote snapshot` instead of JSON.
 //!
 //! Geo routing (off by default; connections are unchanged while it is off):
 //!
@@ -79,6 +85,19 @@ fn json_str(s: &str) -> String {
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Secret files are owner-read/write only. A failure removes the file so a world-readable key is not left behind.
+fn restrict_secret_file(path: &str) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(e) = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)) {
+            let _ = std::fs::remove_file(path);
+            return Err(format!("{path}: {e}"));
+        }
+    }
+    Ok(())
 }
 
 /// cfssl-style durations: `8760h`, `90d`, `30m`.
@@ -201,7 +220,7 @@ fn cert_json(c: &DeviceCertificate, extra: &str) -> String {
 }
 
 fn run(args: &[String]) -> Result<String, String> {
-    let cmd = args.first().ok_or("usage: aether-ca [--geo on|off|status] init|sign|verify|info|register-ca|revoke|revoke-device|retire-ca|status|snapshot [flags]")?;
+    let cmd = args.first().ok_or("usage: aether-ca [--geo on|off|status] init|identity|sign|verify|info|register-ca|revoke|revoke-device|retire-ca|status|snapshot [flags]")?;
     let mut flags = HashMap::new();
     let mut it = args[1..].iter();
     while let Some(k) = it.next() {
@@ -229,6 +248,7 @@ fn run(args: &[String]) -> Result<String, String> {
             let label = if register { Some(need("label")?) } else { None };
             let ca = CertificateAuthority::generate();
             std::fs::write(&path, hex(&ca.export_secret())).map_err(|e| format!("{path}: {e}"))?;
+            restrict_secret_file(&path)?;
             let registered = match label {
                 Some(l) => format!(",\"registered\":{}", register_ca(&ca, &l).map(|_| "true".to_owned()).unwrap_or_else(|e| json_str(&e))),
                 None => String::new(),
@@ -239,6 +259,20 @@ fn run(args: &[String]) -> Result<String, String> {
             let ca = load_ca(&need("key")?)?;
             let id = register_ca(&ca, &need("label")?)?;
             Ok(format!("{{\"registered\":true,\"ca_key_id\":{id}}}"))
+        }
+        "identity" => {
+            let path = need("out")?;
+            if Path::new(&path).exists() {
+                return Err(format!("{path} already exists; refusing to overwrite a device key"));
+            }
+            let id = aether_core::Identity::generate();
+            std::fs::write(&path, hex(&id.export_secret())).map_err(|e| format!("{path}: {e}"))?;
+            restrict_secret_file(&path)?;
+            Ok(format!(
+                "{{\"device_public_key\":{},\"fingerprint\":{}}}",
+                json_str(&hex(&id.public_key())),
+                json_str(&id.fingerprint())
+            ))
         }
         "sign" => {
             let ca = load_ca(&need("key")?)?;
@@ -523,6 +557,44 @@ mod tests {
         assert!(extract_geo_flag(&mut args).unwrap_err().contains("on, off, or status"));
         let mut status = vec!["--geo".into(), "status".into()];
         assert!(matches!(extract_geo_flag(&mut status).unwrap(), GeoFlag::Status));
+    }
+
+    #[test]
+    fn identity_writes_secret_file_and_refuses_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("device.key");
+        let args = vec!["identity".into(), "--out".into(), path.display().to_string()];
+        let out = run(&args).unwrap();
+        let secret = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(secret.len(), 64);
+        assert!(!out.contains(&secret), "stdout must not contain the device secret");
+        let id = aether_core::Identity::from_secret(super::unhex(&secret).unwrap()).unwrap();
+        assert!(out.contains(&hex(&id.public_key())));
+        assert!(out.contains(&id.fingerprint()));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let err = run(&args).unwrap_err();
+        assert!(err.contains("refusing to overwrite a device key"), "{err}");
+    }
+
+    #[test]
+    fn init_key_file_is_owner_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ca.key");
+        let args = ["init".into(), "--key".into(), path.display().to_string()];
+        let out = run(&args).unwrap();
+        assert!(out.contains("ca_public_key"));
+        let secret = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(secret.len(), 64);
+        assert!(!out.contains(&secret));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
     }
 
     #[test]

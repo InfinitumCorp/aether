@@ -1,0 +1,35 @@
+name: package
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  linux-tarball:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: clippy
+      - name: License gate (core)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          command-arguments: licenses
+          manifest-path: core/Cargo.toml
+          arguments: --all-features
+      - name: License gate (web)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          command-arguments: licenses
+          manifest-path: web/wasm/Cargo.toml
+      - name: Build the release archive
+        run: packaging/package-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aether-mil-0.2.0-linux
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          if-no-files-found: error

@@ -1,7 +1,42 @@
-# Release notes: ÆTHER MIL backend (branch `feat/aether-mil-backend-12h`)
+# Release notes: ÆTHER MIL
 
-Not released. Not merged to `main`, not deployed, not applied to a live Supabase project.
-William approves merges and deploys. Details and the ship checklist: [docs/PROGRESS.md](docs/PROGRESS.md).
+William approves merges and deploys. This file does not apply migrations or start a deploy.
+Details: [docs/RELEASE.md](docs/RELEASE.md) and [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## 0.2.0 (13 Dec 2026) — host package
+
+Lab and field-preparation build. Not accredited. Not a FIPS module. Not a TAK client.
+
+### Added
+- `packaging/package-release.sh` builds `aether-mil-0.2.0-<host>.tar.gz`: `aether-ca`, the browser
+  client and loopback bridge, SQL migrations, and the operator docs, with `SHA256SUMS`. The script
+  smoke-tests identity, sign, verify, and an empty revocation snapshot, and refuses to pack a file
+  that looks like a private key or a service-role key.
+- `aether-ca identity --out device.key` writes a new device secret (mode `0600` on Unix) and prints
+  only the public key and fingerprint. `init` now sets the same mode on the CA key file.
+- `deny.toml` allows Apache-2.0, MIT, BSD, and the compatible licences recorded in
+  [docs/REUSE.md](docs/REUSE.md). GPL and AGPL are not on the list. The package workflow runs the check.
+- Android `assembleRelease` is unsigned unless `android/keystore.properties` is present. That file
+  stays gitignored. The debug-signed release build is no longer the default.
+
+### Changed
+- Crate and Android version name `0.1.0` → `0.2.0` (Android `versionCode` 2). Toolchain pin
+  `1.100.1` in `rust-toolchain.toml`.
+
+### Known gaps
+- No voice, video, multi-hop mesh, or radio interface.
+- TAK code classifies fixtures only. No socket and no ATAK compatibility claim.
+- Clients still speak the Noise session. `aether-msg-v2` and the ratchet are core-only.
+- Devices do not check revocation during the handshake.
+- Migrations are not applied to a live project by this package.
+- The archive is Linux (the CI host). Other targets are built from the same script on that host.
+
+## Previously merged (3 Dec 2026 backend, on `main` since 8 Dec 2026)
+
+The notes below described branch `feat/aether-mil-backend-12h` before it merged. They are kept
+as the record of that work. The "not merged" status in the old header is out of date: pull
+requests #14 and #18 merged that work to `main` on 8 Dec 2026. It was still not applied to a
+live Supabase project.
 
 ## Unreleased (3 Dec 2026)
 

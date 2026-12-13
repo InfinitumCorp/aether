@@ -5,9 +5,14 @@ components below as unmodified dependencies (fetched by Cargo or npm at build ti
 third-party source code is copied into this repository. None of these projects or their
 authors endorse ÆTHER MIL™.
 
-Checked on 2026-11-08 against the versions in `core/Cargo.lock`, `web/wasm/Cargo.lock` and
-`web/bridge/package-lock.json`. None of the components below ships a `NOTICE` file; where a
-licence requires its copyright notice to travel with binaries, the notice is reproduced here.
+Checked on 2026-11-08 against the versions then in `core/Cargo.lock`, `web/wasm/Cargo.lock` and
+`web/bridge/package-lock.json`, and again on 2026-12-13 for the 0.2.0 package. The 13 Dec check
+adds the rows in "512-bit material, archive inspection, and the bridge bump" below and is enforced
+by `deny.toml` (`cargo deny check licenses`). None of the components below ships a `NOTICE` file;
+where a licence requires its copyright notice to travel with binaries, the notice is reproduced here.
+
+The reuse rule and the licences that are refused (GPL, AGPL, the ATAK tree) are in
+[docs/REUSE.md](docs/REUSE.md).
 
 ## Post-quantum handshake and device certificates (added 2026-11-08)
 
@@ -24,6 +29,23 @@ reference only*: the idea of a CA key, signing profiles with default expiries, s
 and JSON output for `aether-ca`. No cfssl code is used or copied, and the certificate format
 is ÆTHER's own (not X.509).
 
+## 512-bit material, archive inspection, and the bridge bump (checked 2026-12-13)
+
+Direct dependencies added or bumped since the 2026-11-08 notice. Transitive crates stay under
+the same Apache-2.0 / MIT / BSD / ISC family; `deny.toml` rejects anything else. Option used
+is MIT where the crate is `Apache-2.0 OR MIT`.
+
+| Component | Version | Licence (option used) | Use |
+|---|---|---|---|
+| [x448](https://github.com/RustCrypto/elliptic-curves) | 0.6.0 | Apache-2.0 OR MIT (MIT) | X448 in the hybrid and classical key agreement |
+| [aes-gcm](https://github.com/RustCrypto/AEADs), [aes](https://github.com/RustCrypto/block-ciphers) | 0.10.3, 0.8.4 | Apache-2.0 OR MIT (MIT) | AES-256-GCM in the cascade and in inf512-v1 |
+| [xts-mode](https://github.com/RustCrypto/AEADs) | 0.5.1 | Apache-2.0 OR MIT (MIT) | AES-256-XTS in inf512-v1 file envelopes |
+| [hkdf](https://github.com/RustCrypto/KDFs), [hmac](https://github.com/RustCrypto/MACs) | 0.12.4, 0.12.1 | Apache-2.0 OR MIT (MIT) | HKDF-SHA-512 and HMAC-SHA-512 |
+| [quick-xml](https://github.com/tafia/quick-xml) | 0.37.5 | MIT | TAK lab XML classifier. No network, no DTD |
+| [zip](https://github.com/zip-rs/zip2) | 9.0.5 | MIT | TAK lab archive inspection on non-wasm targets. Not linked into the browser build |
+| [tempfile](https://github.com/Stebalien/tempfile) | 3.14.0 | MIT OR Apache-2.0 (MIT) | Dev-dependency for tests only |
+| [ws](https://github.com/websockets/ws) | 8.23.0 | MIT | Bridge bump from 8.18.0 (also listed below) |
+
 ## Existing components
 
 | Component | Version | Licence (option used) | Use |
@@ -37,7 +59,7 @@ is ÆTHER's own (not X.509).
 | [thiserror](https://github.com/dtolnay/thiserror) | 1.0.69 | MIT OR Apache-2.0 (MIT) | Error types |
 | [uniffi](https://github.com/mozilla/uniffi-rs) | 0.28.3 | MPL-2.0 | Kotlin bindings for Android. Used unmodified; its source is available at the link. |
 | [wasm-bindgen](https://github.com/rustwasm/wasm-bindgen) | 0.2.100 | MIT OR Apache-2.0 (MIT) | WebAssembly bindings for the browser client |
-| [ws](https://github.com/websockets/ws) | 8.18.0 | MIT | WebSocket server in the local bridge |
+| [ws](https://github.com/websockets/ws) | 8.23.0 | MIT | WebSocket server in the local bridge |
 | [ureq](https://github.com/algesten/ureq) | 2.12.1 | MIT OR Apache-2.0 (MIT) | HTTPS client in `aether-ca` (optional `registry` feature only; not in the apps) |
 | [rustls](https://github.com/rustls/rustls) 0.23.46, [webpki-roots](https://github.com/rustls/webpki-roots) 0.26.11 / 1.0.11 | via ureq | Apache-2.0 OR ISC OR MIT (MIT); webpki-roots: CDLA-Permissive-2.0 | TLS for `aether-ca` (registry feature only) |
 | [ring](https://github.com/briansmith/ring) 0.17.14, [rustls-webpki](https://github.com/rustls/webpki) 0.103.16, [untrusted](https://github.com/briansmith/untrusted) 0.9.0 | via rustls | ring: Apache-2.0 AND ISC; the others ISC | Crypto and certificate checks for rustls in `aether-ca` (registry feature only) |

@@ -133,6 +133,20 @@ cd supabase/tests && npm install && npm run test:local   # starts PostgreSQL its
 `aether-ca revoke-device --device <64 hex>` revokes a device key and every certificate bound to it;
 `aether-ca retire-ca --key ca.key` stops a CA issuing new certificates. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
+## Release package
+
+Version 0.2.0 is a lab and field-preparation build, not an accreditation. The host archive
+(Linux `aether-ca`, the browser client, migrations, docs, and checksums) is built with:
+
+```bash
+packaging/package-release.sh
+```
+
+The `package` workflow uploads that archive on pull requests and on `main`. How to check it
+and what it deliberately leaves out: [docs/RELEASE.md](docs/RELEASE.md). Licence reuse:
+[docs/REUSE.md](docs/REUSE.md). An Android release APK is unsigned until
+`android/keystore.properties` exists on the build machine. That file is not committed.
+
 Gradle runs `cargoNdkBuild` (Rust → `libaether_core.so` for arm64-v8a and x86_64),
 `cargoHostBuild` and `uniffiBindgen` (Kotlin bindings) before every build.
 

@@ -1,9 +1,47 @@
-# ÆTHER MIL backend: progress log
+# ÆTHER MIL progress log
 
-Branch `feat/aether-mil-backend-12h`. Scope is the backend only: the shared Rust security core
-(`core/`), the Supabase backend (`supabase/`) and server tools (`tools/`). Android and web UIs are
-unchanged. Nothing here is merged, deployed or pushed to a live Supabase project; William approves
-merges and deploys.
+William approves merges and deploys. Nothing in this file is a deploy, and no migration here has
+been applied to a live Supabase project.
+
+## Ship candidate 0.2.0 (13 Dec 2026)
+
+Branch `feat/mil-ship-aether-2026-12-13`. The goal is a downloadable lab build of what is already
+on `main`, plus the gaps that blocked handing that build to someone: a packed archive, a current
+release note, a licence gate, and a CA tool that can create the device key it signs.
+
+What was already on `main` before this branch (assessment):
+
+| Area | State on `main` |
+|---|---|
+| Secure messaging design (PRs #10, #11) | Merged. Cycle A (wasm kinds 6 and 7, inbound store/discard, offline revocation snapshot) and cycle B (TAK fixture classifier, no socket) are in the tree. Cycles C–H were not authorized by that spec |
+| Backend (PRs #14, #18) | Merged 8 Dec 2026. Cascade, vault v2, hybrid messages, ratchet, mail fan-out, link frames, key directory, ciphertext relay, outbox |
+| TAK | `core/src/tak.rs` classifies XML, binary framing, and hostile zips. Production allowlist is empty. No ATAK source (that tree's notices include GPL/LGPL) |
+| Clients | Android and the browser speak Noise and use the inf512 vault. They do not send `aether-msg-v2` |
+| Download | There was no release archive, no checksum, and no licence gate in CI |
+
+This branch adds the archive (`packaging/package-release.sh`), `docs/RELEASE.md`, `docs/REUSE.md`,
+`deny.toml`, `aether-ca identity`, owner-only key files, and an unsigned Android release build
+until a gitignored keystore is supplied. It does not add voice, a TAK socket, or collection.
+
+Checks on this branch (13 Dec 2026, host Rust 1.100.1):
+
+- `cargo test` (core): 200 library tests passed, 1 ignored; 8 `aether-ca` tests passed
+- `cargo clippy --all-targets -D warnings`: clean with and without `--features registry`
+- `cargo test --manifest-path web/wasm/Cargo.toml`: 1 passed
+- `node --test web/app/inbound-kind.test.mjs`: 1 passed
+- `cargo deny check licenses` on `core/` (all features) and `web/wasm`: passed
+- `packaging/package-release.sh`: built `aether-mil-0.2.0-x86_64-unknown-linux-gnu.tar.gz` and its
+  identity / sign / verify / snapshot smoke test passed. The archive is not committed (`dist/` is gitignored)
+- `cd supabase/tests && npm run test:local`: 30 passed. The local runner now names `registry.test.mjs`,
+  which is what Node 22 accepts. `node --test .` failed with "Could not find '.'"
+- Browser bundle rebuilt with wasm-bindgen 0.2.100 against core 0.2.0. `strings` on
+  `web/app/pkg/aether_web_bg.wasm` shows `0.2.0 (handshake v`. The glue script is unchanged
+
+## Backend log (branch `feat/aether-mil-backend-12h`)
+
+That branch's scope was the backend only: the shared Rust security core (`core/`), the Supabase
+backend (`supabase/`) and server tools (`tools/`). It merged to `main` on 8 Dec 2026 (PRs #14 and
+#18). The status table below is the 3 Dec record of that work.
 
 ## Status (3 Dec 2026)
 

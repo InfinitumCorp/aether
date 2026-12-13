@@ -37,7 +37,8 @@ try {
   await pg.createDatabase("aether_test");
   const url = `postgres://postgres:${encodeURIComponent(password)}@127.0.0.1:${port}/aether_test`;
   code = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["--test", "."], {
+    // Node 22 does not accept a directory here. CI already names the file in `npm test`.
+    const child = spawn(process.execPath, ["--test", "registry.test.mjs"], {
       cwd: fileURLToPath(new URL(".", import.meta.url)),
       env: { ...process.env, AETHER_TEST_DATABASE_URL: url },
       stdio: "inherit",

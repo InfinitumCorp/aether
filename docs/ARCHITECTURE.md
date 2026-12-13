@@ -36,7 +36,7 @@ later) is a thin shell that moves opaque byte buffers between transports, the UI
 | ÆTHER Radio™ | Interfaces for approved military digital radios | Not started |
 | ÆTHER Mesh™ | Authenticated peer-to-peer and multi-hop field networking | **Partial**: authenticated single-hop over Wi-Fi/LAN with mDNS discovery. Multi-hop relay not yet |
 | ÆTHER Node™ | Portable relays and ruggedized network appliances | Not started (the Rust core is designed to run on nodes) |
-| ÆTHER Mail™ | Internal encrypted email on organization domains | Not started |
+| ÆTHER Mail™ | Internal encrypted email on organization domains | **Core only**: `aether-mail-v1` fan-out in `core/src/mail.rs` (one message key, wrapped to each device). No organization mail product and no client |
 | ÆTHER Vault™ | Encrypted local storage and digital identity | **Built**: XChaCha20-Poly1305 vault (v1, used by Android), hardware-wrapped key, device identity. **Core v2** (`core/src/vault_v2.rs`): records sealed with the `aether-enc-v2` cascade, with a migration that copies v1 into v2 and keeps the source, and `rekey` to move a vault to a new 512-bit master key (verify before replace; wrong old key leaves the file unchanged) |
 | ÆTHER Command™ | Central device administration and communications management | Not started |
 | ÆTHER Cloud™ | Sync via Cumulus://Cloud MIL™ in government regions or air-gapped | Not started |
@@ -121,25 +121,30 @@ Status (3 Dec 2026):
 | Message format `aether-msg-v2` | `core/src/msg.rs` | Hybrid capsule, cascade body, Ed25519 signature by sender. Tested (wrong recipient, wrong sender, tampering, AAD binding, no plaintext in stored bytes) |
 | Double ratchet | `core/src/ratchet.rs` | HKDF-SHA-512 chains, X448 DH ratchet, skipped keys up to 100, rollback on failed decrypt. Tested |
 | Group epochs | `core/src/group.rs` | HKDF-SHA-512 epoch keys. `rotate` starts the next epoch (number plus one, fresh root), sealed only to the remaining members after a membership change or a lost device; refuses an empty membership and epoch overflow. Tested. No transport or backend revoke hook calls it yet |
-| Key directory | `supabase/migrations/20261203150000_aether_key_directory.sql`, fingerprint check in `20261203170000` | Public keys only, RLS on, service-role RPCs. A bundle's fingerprint must equal SHA-512(X448 ‖ ML-KEM) over its keys; the Ed25519 signing key is not yet covered by it (open item). Database tests pass locally |
+| Key directory | `supabase/migrations/20261203150000_aether_key_directory.sql`, fingerprint check in `20261203170000`, signing key in `20261203190000` | Public keys only, RLS on, service-role RPCs. A bundle fingerprint is SHA-512("AETHER-BUNDLE-v2" ‖ X448 ‖ ML-KEM-1024 ‖ Ed25519). The two-key formula in `20261203170000` is superseded. Database tests pass locally |
 | Message relay | `supabase/migrations/20261203160000_aether_message_relay.sql`, quotas in `20261203180000` | Ciphertext-only mailbox keyed by bundle fingerprint: no plaintext column, fetch does not acknowledge, ack only for the owner, 256 KiB per envelope, 14-day expiry. Posts are serialized per mailbox with a transaction advisory lock, so the caps hold under concurrency. Caps: 1000 pending per mailbox and 200 pending from one sender in one mailbox (a routing hint, so a brake on flooding, not a defence against a forged sender). Service role only; recipient authentication (Cumulus ID) is not built yet |
-| Android and web clients | not changed | Still on v1 vault and the existing session protocol |
+| Android and web clients | vault format moved to inf512-v1 | Vault files are `AETHERV2` (64-byte master, AES-256-GCM). The live session is still the Noise handshake. `aether-msg-v2`, the double ratchet, and group epochs are tested in the core and are not what the clients send |
 
 Honest scope: the claim is "512-bit key material (AES-256-GCM + ChaCha20-Poly1305 cascade, HKDF-SHA-512)".
 Nothing here is "AES-512" and nothing has been independently reviewed or validated (FIPS or otherwise).
 
 Open items: wire the classical fallbacks into the message format with a negotiated suite field; Cumulus ID binding for the key directory subject;
-Android and web migration to v2; device-side revocation checks in the ratchet and group paths.
+device-side revocation checks in the handshake, the ratchet, and the group path. The vault format itself is already v2 (below).
 
+Status note (13 Dec 2026): a host archive is built by `packaging/package-release.sh`. See [RELEASE.md](RELEASE.md). TAK support is still the lab classifier in `core/src/tak.rs`: no socket, no allowlist, no claim that an ATAK or iTAK build is compatible.
 
 ## Storage (ÆTHER Vault™)
 
-`Vault` is an append-only file: `MAGIC ‖ vault_id ‖ key-check ‖ records`. Each record is
-XChaCha20-Poly1305 sealed with AAD `vault_id ‖ index`, so records can't be moved between
-vaults or reordered. A torn final write is truncated on open; any other corruption is an error.
+`Vault` is an append-only file: `AETHERV2 ‖ vault_id ‖ key-check ‖ records`. Each record is an
+inf512-v1 AES-256-GCM envelope under a 64-byte master, bound to `vault_id` and the record index,
+so records can't be moved between vaults or reordered. A torn final write is truncated on open;
+any other corruption is an error. A file that still starts with `AETHERV1` (XChaCha20-Poly1305,
+32-byte key) is migrated in place on open. The claim is "512-bit key material", not "AES-512".
+Details and the limits of that claim are in [SECURITY-ENCRYPTION.md](../SECURITY-ENCRYPTION.md).
 
-The vault key is 32 random bytes, wrapped by a non-exportable Android Keystore AES-256-GCM key
-and stored in `noBackupFilesDir`. Two vaults exist: `identity.vault` and `messages.vault`.
+On Android the 64-byte data key is wrapped by a non-exportable Android Keystore AES-256-GCM key
+(StrongBox when present, TEE otherwise) and stored in `noBackupFilesDir`. Vault files include
+`identity.vault` and `messages.vault`.
 
 ## Gaps against the product page (deliberate, for this first build)
 
@@ -150,8 +155,9 @@ and stored in `noBackupFilesDir`. Two vaults exist: `identity.vault` and `messag
 - **Trust on first use.** A new peer is accepted and shown unverified until safety numbers are
   compared, or until its key is pinned from a Key Drop (a drop is as trustworthy as the teammate
   who sent it; dialing a pinned contact rejects any other key). With organization-signed keys this becomes automatic; key-change warnings come first.
-- **Interactive sessions only.** Offline delivery when connectivity returns needs asynchronous
-  sessions (prekeys + Double Ratchet, or MLS for groups and PTT channels).
+- **Live sessions are still interactive.** A device-local outbox (`core/src/outbox.rs`) holds text
+  until the peer ACKs it or the TTL passes. The core also has a double ratchet and group epochs.
+  Android and the browser still send on a live Noise session. Prekeys and MLS are not on the wire.
 - **Single hop.** Multi-hop relay over ÆTHER Mesh™ and approved radios are not built yet.
 - **Truncation.** An attacker with file access can drop the newest vault records (not forge or
   reorder them). A monotonic counter in the Keystore would close this.
