@@ -1,0 +1,41 @@
+# License gate for the ÆTHER MIL host build.
+# Allowed: Apache-2.0, MIT, BSD, and licences already recorded as compatible
+# in THIRD_PARTY_NOTICES.md and docs/REUSE.md. GPL and AGPL are not allowed.
+
+[advisories]
+version = 2
+yanked = "warn"
+# Unfixed transitive advisories are reported. The package job treats license
+# failures as blocking; advisory failures are fixed when a compatible bump exists.
+
+[licenses]
+version = 2
+confidence-threshold = 0.8
+# aether-core and aether-web are proprietary (publish = false). The gate
+# applies to their dependencies, not to the product itself.
+private = { ignore = true }
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
+    "BSL-1.0",
+]
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

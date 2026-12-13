@@ -25,3 +25,4 @@ __pycache__/
 *.p12
 *.pfx
 keystore.properties
+dist/
