@@ -212,3 +212,10 @@ The `Principal` comes from the host's authentication, never from tool arguments.
 3. Add unit tests in the module's `#[cfg(test)] mod tests` block; `cargo test --manifest-path
    core/Cargo.toml` picks them up automatically.
 4. Record any new schema rule in this document.
+
+## Kotlin / UniFFI binding
+
+`ontology::ffi::OntologyAgent` is a UniFFI object (`OntologyAgent(principalId, roles, atMs)`) exposing
+`toolsJson()` and `call(tool, argsJson, atMs)`, both returning JSON text. The principal is fixed at
+construction by the host after authentication; tool arguments can never change it. Malformed
+arguments and unknown tools return `{"ok":false,...}` rather than throwing.

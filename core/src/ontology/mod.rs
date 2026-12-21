@@ -15,6 +15,7 @@ pub mod actions;
 pub mod agent;
 pub mod json;
 pub mod lineage;
+pub mod ffi;
 pub mod query;
 pub mod registry;
 pub mod seed;
@@ -35,3 +36,4 @@ pub use agent::{tool_descriptors, OntologyService, TOOLS};
 pub use actions::{
     domain_actions, mask_properties, ActionEngine, ActionOutcome, ActionType, Principal, RowRule, ValueSrc,
 };
+pub use ffi::OntologyAgent;
