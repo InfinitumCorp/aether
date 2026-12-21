@@ -164,6 +164,43 @@ impl OntologyService {
         Ok(Self::new(store, engine, lineage))
     }
 
+    /// Serializes store, lineage and the hash-chained audit log into one document.
+    pub fn to_json(&self) -> Json {
+        Json::obj([
+            ("schema", Json::str("aether.ontology.service/1")),
+            ("store", self.store.to_json()),
+            ("lineage", self.lineage.to_json()),
+            ("audit", self.engine.audit_to_json()),
+        ])
+    }
+
+    /// Restores a service saved by [`Self::to_json`]. Everything is re-validated, and the
+    /// audit chain must verify, so a tampered file is refused. Domain actions are rebuilt.
+    pub fn from_json(v: &Json) -> Result<Self, AetherError> {
+        if v.get("schema").and_then(Json::as_str) != Some("aether.ontology.service/1") {
+            return Err(bad("ontology service schema marker missing or unsupported"));
+        }
+        let store = OntologyStore::from_json(v.get("store").ok_or_else(|| bad("service needs a store"))?)?;
+        let lineage = LineageGraph::from_json(store.registry(), v.get("lineage").ok_or_else(|| bad("service needs lineage"))?)?;
+        let mut engine = ActionEngine::with_domain(&store)?;
+        engine.restore_audit(v.get("audit").ok_or_else(|| bad("service needs an audit log"))?)?;
+        Ok(Self::new(store, engine, lineage))
+    }
+
+    /// Saves atomically (temp file, then rename) so a crash never leaves a torn file.
+    pub fn save_to_file(&self, path: &std::path::Path) -> Result<(), AetherError> {
+        let mut tmp = path.as_os_str().to_owned();
+        tmp.push(".tmp");
+        let tmp = std::path::PathBuf::from(tmp);
+        std::fs::write(&tmp, self.to_json().to_text()).map_err(|_| bad("cannot write ontology file"))?;
+        std::fs::rename(&tmp, path).map_err(|_| bad("cannot replace ontology file"))
+    }
+
+    pub fn load_from_file(path: &std::path::Path) -> Result<Self, AetherError> {
+        let text = std::fs::read_to_string(path).map_err(|_| bad("cannot read ontology file"))?;
+        Self::from_json(&Json::parse(&text)?)
+    }
+
     /// Dispatches one tool call. Never panics on hostile input; failures are JSON.
     pub fn call(&mut self, principal: &Principal, tool_name: &str, args: &Json, at_ms: i64) -> Json {
         match self.dispatch(principal, tool_name, args, at_ms) {
@@ -498,5 +535,22 @@ mod tests {
             t,
         );
         assert!(!r.to_text().contains("secret-label\""), "filter oracle leaked value: {}", r.to_text());
+    }
+
+    #[test]
+    fn service_persists_to_file_and_refuses_tampering() {
+        let (mut s, t) = svc();
+        let _ = s.call(&alice(), "ontology_action", &args(r#"{"action":"mark_read","target":"c1","params":{}}"#), t + 1);
+        let dir = std::env::temp_dir().join(format!("aether-onto-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("svc.json");
+        s.save_to_file(&path).unwrap();
+        let back = OntologyService::load_from_file(&path).unwrap();
+        assert_eq!(back.to_json().to_text(), s.to_json().to_text());
+        assert_eq!(back.engine.audit_log().len(), s.engine.audit_log().len());
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(OntologyService::from_json(&Json::parse(&text.replacen("aether.ontology.service/1", "x", 1)).unwrap()).is_err());
+        assert!(OntologyService::load_from_file(&dir.join("missing.json")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
