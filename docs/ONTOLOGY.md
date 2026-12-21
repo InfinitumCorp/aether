@@ -17,7 +17,7 @@ secrets are refused at registration.
 | Object store, links/cardinality enforcement, JSON + file persistence | `ontology/store.rs` | done |
 | Query engine: filtered search, link traversal, governed metric aggregation with group-by | `ontology/query.rs` | done |
 | Lineage and impact analysis | `ontology/lineage.rs` | implemented |
-| Action types, policies, dry-run, audit | `ontology/actions.rs` | planned |
+| Action types, policies, dry-run, audit | `ontology/actions.rs` | implemented |
 | Seed domain (Identity, Device, Contact, Conversation, Message, Receipt, Relay + links + metrics) | `ontology/seed.rs` | done |
 | Agent surface (tool descriptors / JSON commands) | `ontology/api.rs` | planned |
 
@@ -157,7 +157,7 @@ governed metric filters; sensitive properties are refused as filters and as grou
 | Object types | `Identity`, `Device`, `Contact`, `Conversation`, `Message`, `Receipt`, `Relay` |
 | Link types | `owns` (Identity -> Device, one_to_many, directional), `has_message` (Conversation -> Message, one_to_many), `has_receipt` (Message -> Receipt, one_to_many), `routed_via` (Message -> Relay, many_to_one) |
 | Metrics | `delivery_latency_ms` (avg `delivery_latency_ms` on Message), `delivered_messages` (count, `delivered_at is_not_null`), `messages_total` (count), `delivered_ratio` (ratio `delivered_messages / messages_total`), `active_conversations` (count, `active = true`) |
-| Actions | `send_message`, `mark_read`, `revoke_device` (dry-run supported) — planned in `ontology/actions.rs` |
+| Actions | `send_message`, `mark_read`, `revoke_device` (dry-run supported) in `ontology/actions.rs` |
 
 `Message` carries only identifiers, timestamps, status, size and the derived
 `delivery_latency_ms` attribute (`delivered_at - sent_at`). No message bodies, ciphertexts or
@@ -175,6 +175,24 @@ self-loops and cycles are refused; adding an existing edge is a no-op.
 * `affected_consumers(node)`: only the agents, dashboards and exports that a change would hit.
 * `to_json` / `from_json`: persistence; loading re-validates every edge against the registry.
 * `domain_lineage(registry, at_ms)`: the ÆTHER seed (relay logs -> metadata ingest -> Message/Receipt fields -> latency and delivered-ratio metrics -> agents). Only ids and timestamps flow through it.
+
+## Actions, policies and audit (`ontology/actions.rs`)
+
+An `ActionType` is declarative: target object type, typed parameters, preconditions, effects (set a property from a parameter, literal, the call time or a principal attribute), link effects, allowed roles and a row rule.
+
+Pipeline for `ActionEngine::execute(store, principal, action, target_id, params, at_ms, dry_run)`:
+
+1. RBAC: the `Principal` needs one of the action's roles (`policy denied` otherwise).
+2. Parameters: unknown, missing or wrongly typed parameters are refused.
+3. ABAC row rule: `PropertyEqualsAttr` (object property equals a principal attribute) or `LinkedFromAttr` (an object named by the principal attribute is linked to the target, e.g. identity `owns` device). `row_bypass_roles` (e.g. `admin`) skip it.
+4. Preconditions on the target or on a linked object (e.g. conversation `active = true`, message `status = delivered`, device `revoked = false`).
+5. Effects are applied to a copy of the store. A dry run returns the `PlannedChange` list (before/after) and drops the copy; a real run swaps it in, so a failure never leaves a partial write.
+
+Every attempt appends one hash-chained entry (built on `audit.rs`): `ontology.action.executed|dry_run|denied|rejected`, subject `action:Type:id`, detail with version, changed kinds or the refusal reason. Parameter values are never logged. The log has no edit or delete API; `verify_audit` and `restore_audit` refuse edited, removed or reordered entries, and time cannot go backwards.
+
+Column policy: properties marked `sensitive` are masked (`***`) by `mask_properties` unless the principal has the `pii_reader` role, and cannot be used as filters or group-by keys.
+
+Domain actions: `send_message` (creates a Message envelope and its `has_message` link, requires an active conversation, role `member`, sender must be the caller's `identity_id`), `mark_read` (delivered -> read), `revoke_device` (owner or admin).
 
 ## Extending
 

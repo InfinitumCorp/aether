@@ -7,8 +7,10 @@
 //! * [`seed`]: the ÆTHER domain (Identity, Device, Contact, Conversation, Message, Receipt,
 //!   Relay, their links and governed metrics).
 //! * [`lineage`]: source -> transform -> object/field -> consumer graph with impact analysis.
+//! * [`actions`]: governed Action Types with RBAC/ABAC policies, dry-run and a hash-chained audit log.
 //! * [`query`]: filtered search, link traversal and governed metric aggregation.
 
+pub mod actions;
 pub mod json;
 pub mod lineage;
 pub mod query;
@@ -27,3 +29,6 @@ pub use query::{
 pub use seed::{domain_registry, domain_store, register_domain, SEED_AT_MS};
 pub use store::{OntologyStore, StoredLink, StoredObject};
 pub use lineage::{domain_lineage, Impacted, LineageEdge, LineageGraph, NodeKind, NodeRef};
+pub use actions::{
+    domain_actions, mask_properties, ActionEngine, ActionOutcome, ActionType, Principal, RowRule, ValueSrc,
+};

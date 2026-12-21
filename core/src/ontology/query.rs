@@ -62,7 +62,7 @@ pub fn validate_filter(store: &OntologyStore, type_name: &str, filter: &MetricFi
 }
 
 /// True when one stored object satisfies one filter. A missing property counts as null.
-fn matches(obj: &StoredObject, filter: &MetricFilter) -> bool {
+pub(crate) fn matches(obj: &StoredObject, filter: &MetricFilter) -> bool {
     let actual = obj.get(&filter.property).unwrap_or(&Json::Null);
     match filter.op {
         FilterOp::Eq => actual == &filter.value,
