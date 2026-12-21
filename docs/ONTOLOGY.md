@@ -219,3 +219,7 @@ The `Principal` comes from the host's authentication, never from tool arguments.
 `toolsJson()` and `call(tool, argsJson, atMs)`, both returning JSON text. The principal is fixed at
 construction by the host after authentication; tool arguments can never change it. Malformed
 arguments and unknown tools return `{"ok":false,...}` rather than throwing.
+
+## Android (Kotlin)
+
+`com.infinitum.aether.ontology.OntologyClient` wraps the UniFFI `OntologyAgent`: `create`/`open(path)`, `toolsJson()`, `call(tool, args)` and `save(path)`. Policy, validation and audit run in the Rust core; the wrapper only handles JSON.
