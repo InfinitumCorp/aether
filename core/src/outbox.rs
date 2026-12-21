@@ -158,6 +158,20 @@ impl Outbox {
             .map(|q| q.into_iter().map(|i| i.body).collect())
             .unwrap_or_default()
     }
+
+    /// Like [`Self::drain`], but expired texts are discarded instead of returned,
+    /// so a stale message is never sent after its TTL.
+    pub fn drain_live(&mut self, peer: &str, now_ms: u64) -> Vec<String> {
+        self.queues
+            .remove(peer)
+            .map(|q| {
+                q.into_iter()
+                    .filter(|i| !i.expired(now_ms))
+                    .map(|i| i.body)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
 }
 
 #[cfg(test)]
@@ -252,5 +266,14 @@ mod tests {
         let ids: Vec<_> = box_.pending("peer", 500).into_iter().map(|i| i.body).collect();
         assert_eq!(ids, vec!["live".to_string(), "new".to_string()]);
         assert!(box_.ack(&live));
+    }
+
+    #[test]
+    fn drain_live_discards_expired_texts() {
+        let mut box_ = Outbox::default();
+        box_.enqueue_at("peer", "stale", 0, 10).unwrap();
+        box_.enqueue_at("peer", "fresh", 0, 1_000).unwrap();
+        assert_eq!(box_.drain_live("peer", 100), vec!["fresh".to_string()]);
+        assert!(box_.drain_live("peer", 100).is_empty());
     }
 }
