@@ -101,4 +101,20 @@ mod tests {
         assert!(OntologyAgent::open("agent-1".into(), vec![], dir.join("missing.json").to_string_lossy().into_owned()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn ffi_tool_descriptors_are_unique_and_described() {
+        let a = OntologyAgent::new("agent-1".into(), vec![], 1_000).unwrap();
+        let d = Json::parse(&a.tools_json()).unwrap();
+        let tools = d.as_arr().unwrap();
+        assert!(!tools.is_empty());
+        let mut names: Vec<&str> = tools.iter().map(|t| t.get("name").and_then(Json::as_str).unwrap()).collect();
+        let n = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), n, "duplicate tool names");
+        for t in tools {
+            assert!(t.get("description").and_then(Json::as_str).is_some_and(|x| !x.is_empty()));
+        }
+    }
 }
