@@ -7,9 +7,11 @@
 
 pub mod json;
 pub mod registry;
+pub mod store;
 
 pub use json::Json;
 pub use registry::{
     Cardinality, FilterOp, LinkType, MetricDef, MetricFilter, MetricKind, ObjectType, OntologyRegistry, PropertyDef,
     PropertyType, SchemaChange, ONTOLOGY_SCHEMA,
 };
+pub use store::{OntologyStore, StoredLink, StoredObject};

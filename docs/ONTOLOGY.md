@@ -14,11 +14,11 @@ secrets are refused at registration.
 | --- | --- | --- |
 | Registry: object types, link types, metric definitions, validation, versioning | `ontology/registry.rs` | done |
 | Deterministic JSON (persistence + agent surface) | `ontology/json.rs` | done |
-| Object store, links/cardinality enforcement | `ontology/store.rs` | next |
-| Metric query engine (group-by, filters) | `ontology/query.rs` | planned |
+| Object store, links/cardinality enforcement, JSON + file persistence | `ontology/store.rs` | done |
+| Metric query engine (group-by, filters) | `ontology/query.rs` | next |
 | Lineage and impact analysis | `ontology/lineage.rs` | planned |
 | Action types, policies, dry-run, audit | `ontology/actions.rs` | planned |
-| Persistence round-trip and seed domain | `ontology/seed.rs`, `store.rs` | planned |
+| Seed domain (Identity, Device, Contact, Conversation, Message, Receipt, Relay) | `ontology/seed.rs` | planned |
 | Agent surface (tool descriptors / JSON commands) | `ontology/api.rs` | planned |
 
 ## Object types
@@ -73,8 +73,22 @@ A **Link Type** is a typed, named relationship between two object types:
   `many_to_one`, `many_to_many`;
 * `directional: false` marks a link that may also be traversed from target to source.
 
-The link store (next step) enforces cardinality on insert: `one_to_one`/`many_to_one` allow at
-most one link per source, `one_to_one`/`one_to_many` at most one link per target.
+The link store enforces cardinality on insert: `one_to_one`/`many_to_one` allow at most one
+link per source, `one_to_one`/`one_to_many` at most one link per target. Linking requires both
+endpoints to exist with the link type's declared object types; re-creating the exact same link
+is idempotent; deleting an object removes every link that touches it.
+
+## Store and persistence
+
+`OntologyStore` holds the registry plus typed object instances and links in deterministic maps.
+`put_object` validates through `OntologyRegistry::validate_object` and keeps `created_at_ms`,
+`updated_at_ms` and a `revision` (1 on insert, +1 per update; time cannot go backwards).
+
+`to_json` / `from_json` is the canonical persistence format (schema version + registry +
+objects + links); loading re-validates every object, every link endpoint and every cardinality
+rule, and refuses objects whose revision history does not match their contents. On native
+targets `save_file` / `load_file` write that JSON through a temporary file and an atomic
+rename.
 
 ## Metrics
 
