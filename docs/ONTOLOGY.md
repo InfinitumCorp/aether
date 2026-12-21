@@ -16,7 +16,7 @@ secrets are refused at registration.
 | Deterministic JSON (persistence + agent surface) | `ontology/json.rs` | done |
 | Object store, links/cardinality enforcement, JSON + file persistence | `ontology/store.rs` | done |
 | Query engine: filtered search, link traversal, governed metric aggregation with group-by | `ontology/query.rs` | done |
-| Lineage and impact analysis | `ontology/lineage.rs` | planned |
+| Lineage and impact analysis | `ontology/lineage.rs` | implemented |
 | Action types, policies, dry-run, audit | `ontology/actions.rs` | planned |
 | Seed domain (Identity, Device, Contact, Conversation, Message, Receipt, Relay + links + metrics) | `ontology/seed.rs` | done |
 | Agent surface (tool descriptors / JSON commands) | `ontology/api.rs` | planned |
@@ -162,6 +162,19 @@ governed metric filters; sensitive properties are refused as filters and as grou
 `Message` carries only identifiers, timestamps, status, size and the derived
 `delivery_latency_ms` attribute (`delivered_at - sent_at`). No message bodies, ciphertexts or
 key material are ever ontology properties.
+
+## Lineage (`ontology/lineage.rs`)
+
+`LineageGraph` is a validated DAG of `source -> transform -> object_type / field -> consumer`
+edges, each with a note and an audit timestamp. `ObjectType` nodes and `Type.property`
+`Field` nodes must exist in the registry. Sources have no inputs, consumers no outputs;
+self-loops and cycles are refused; adding an existing edge is a no-op.
+
+* `impact(node)`: everything downstream, nearest first. An object type includes the impact of all its fields.
+* `provenance(node)`: everything upstream.
+* `affected_consumers(node)`: only the agents, dashboards and exports that a change would hit.
+* `to_json` / `from_json`: persistence; loading re-validates every edge against the registry.
+* `domain_lineage(registry, at_ms)`: the ÆTHER seed (relay logs -> metadata ingest -> Message/Receipt fields -> latency and delivered-ratio metrics -> agents). Only ids and timestamps flow through it.
 
 ## Extending
 

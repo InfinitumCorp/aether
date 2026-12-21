@@ -6,9 +6,11 @@
 //! * [`json`]: deterministic dependency-free JSON used for persistence and the agent surface.
 //! * [`seed`]: the ÆTHER domain (Identity, Device, Contact, Conversation, Message, Receipt,
 //!   Relay, their links and governed metrics).
+//! * [`lineage`]: source -> transform -> object/field -> consumer graph with impact analysis.
 //! * [`query`]: filtered search, link traversal and governed metric aggregation.
 
 pub mod json;
+pub mod lineage;
 pub mod query;
 pub mod registry;
 pub mod seed;
@@ -24,3 +26,4 @@ pub use query::{
 };
 pub use seed::{domain_registry, domain_store, register_domain, SEED_AT_MS};
 pub use store::{OntologyStore, StoredLink, StoredObject};
+pub use lineage::{domain_lineage, Impacted, LineageEdge, LineageGraph, NodeKind, NodeRef};
