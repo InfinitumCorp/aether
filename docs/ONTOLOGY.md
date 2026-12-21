@@ -15,10 +15,10 @@ secrets are refused at registration.
 | Registry: object types, link types, metric definitions, validation, versioning | `ontology/registry.rs` | done |
 | Deterministic JSON (persistence + agent surface) | `ontology/json.rs` | done |
 | Object store, links/cardinality enforcement, JSON + file persistence | `ontology/store.rs` | done |
-| Metric query engine (group-by, filters) | `ontology/query.rs` | next |
+| Query engine: filtered search, link traversal, governed metric aggregation with group-by | `ontology/query.rs` | done |
 | Lineage and impact analysis | `ontology/lineage.rs` | planned |
 | Action types, policies, dry-run, audit | `ontology/actions.rs` | planned |
-| Seed domain (Identity, Device, Contact, Conversation, Message, Receipt, Relay) | `ontology/seed.rs` | planned |
+| Seed domain (Identity, Device, Contact, Conversation, Message, Receipt, Relay + links + metrics) | `ontology/seed.rs` | done |
 | Agent surface (tool descriptors / JSON commands) | `ontology/api.rs` | planned |
 
 ## Object types
@@ -96,12 +96,14 @@ A **Metric Definition** is one governed KPI with exactly one canonical computati
 
 ```rust
 MetricDef {
-    name: "delivered_ratio",
+    name: "delivered_messages",
     object_type: "Message",
-    kind: MetricKind::Avg,            // count, sum, avg, min, max, distinct_count
-    property: Some("delivered"),      // required except for count
-    filter: Some(MetricFilter { property: "expired", op: FilterOp::Eq, value: Json::Bool(false) }),
-    unit: "ratio",
+    kind: MetricKind::Count,          // count, sum, avg, min, max, distinct_count, ratio
+    property: None,                   // required except for count and ratio
+    numerator: None,                  // ratio only: governed numerator metric
+    denominator: None,                // ratio only: governed denominator metric
+    filter: Some(MetricFilter { property: "delivered_at", op: FilterOp::IsNotNull, value: Json::Null }),
+    unit: "messages",
     version: 1,
 }
 ```
@@ -109,7 +111,10 @@ MetricDef {
 Registration checks that the object type exists, that the aggregated property exists and that
 the kind fits the property type (`sum`/`avg` need numeric properties, ordered filters need
 numeric properties, filter values must match the property type). `count` takes no property.
-Metrics are versioned and recorded in the schema history like object and link types.
+Filter operators are `eq`, `ne`, `lt`, `lte`, `gt`, `gte` plus `is_null` / `is_not_null` (value
+must be `null`). A `ratio` metric names two non-ratio metrics on the same object type as
+`numerator`/`denominator`, takes no property and no own filter (it inherits the filters of its
+parts). Metrics are versioned and recorded in the schema history like object and link types.
 
 ## JSON
 
@@ -119,16 +124,44 @@ It is used for the registry's persistence format, for canonical hashing and for 
 surface. `OntologyRegistry::to_json` / `from_json` round-trip the full schema and history and
 re-validate every definition on load, so a corrupted file cannot inject an invalid schema.
 
-## Domain seed (planned)
+## Query engine (`ontology/query.rs`)
+
+Every query validates type, property and filter names against the registry, so a caller
+(including an AI agent) can only ask questions the ontology defines. Filters are
+`MetricFilter` values (`property`, `op`, `value`) and are evaluated with the same semantics as
+governed metric filters; sensitive properties are refused as filters and as group-by keys.
+
+* `search(store, type_name, filters, limit, offset) -> Vec<&StoredObject>` — filtered object
+  search, ordered by id, default page size 100, hard cap 1000.
+* `neighbors(store, type_name, id, link_type, direction) -> Vec<Neighbor>` — one-hop
+  neighbours. `Direction::Outgoing` follows source -> target, `Direction::Incoming` follows
+  target -> source (refused for directional link types), `Direction::Both` does outgoing plus
+  incoming for non-directional link types only.
+* `traverse(store, type_name, id, max_depth, link_types) -> Vec<TraversalPath>` — breadth-first
+  shortest paths to every reachable object, depth limit 8, visit budget 10 000, each node
+  visited once (cycles are not re-entered), optional link-type allow-list.
+* `aggregate(store, metric_name, group_by, filters) -> MetricResult` — evaluates a governed
+  metric from the registry, always applying the metric's own filter first, optionally grouped
+  by one declared property (missing values fall into a `null` group key) and optionally
+  narrowed by extra filters. Results are ordered by group key; a group the numerator did not
+  match counts as zero and a zero denominator yields a `null` ratio. `MetricResult::to_json`
+  serializes the result deterministically for the agent surface.
+
+## Domain seed (`ontology/seed.rs`)
+
+`seed::register_domain(&mut registry, at_ms)` / `seed::domain_registry(at_ms)` /
+`seed::domain_store(at_ms)` register the ÆTHER domain:
 
 | Kind | Names |
 | --- | --- |
 | Object types | `Identity`, `Device`, `Contact`, `Conversation`, `Message`, `Receipt`, `Relay` |
-| Link types | `Identity_owns_Device`, `Conversation_has_Message`, `Message_has_Receipt`, `Message_routed_via_Relay` |
-| Metrics | delivery latency, delivered ratio, active conversations |
-| Actions | `send_message`, `mark_read`, `revoke_device` (dry-run supported) |
+| Link types | `owns` (Identity -> Device, one_to_many, directional), `has_message` (Conversation -> Message, one_to_many), `has_receipt` (Message -> Receipt, one_to_many), `routed_via` (Message -> Relay, many_to_one) |
+| Metrics | `delivery_latency_ms` (avg `delivery_latency_ms` on Message), `delivered_messages` (count, `delivered_at is_not_null`), `messages_total` (count), `delivered_ratio` (ratio `delivered_messages / messages_total`), `active_conversations` (count, `active = true`) |
+| Actions | `send_message`, `mark_read`, `revoke_device` (dry-run supported) — planned in `ontology/actions.rs` |
 
-No message bodies, ciphertexts or key material are ever ontology properties.
+`Message` carries only identifiers, timestamps, status, size and the derived
+`delivery_latency_ms` attribute (`delivered_at - sent_at`). No message bodies, ciphertexts or
+key material are ever ontology properties.
 
 ## Extending
 

@@ -336,6 +336,8 @@ pub enum MetricKind {
     Min,
     Max,
     DistinctCount,
+    /// A governed ratio of two other metrics on the same object type.
+    Ratio,
 }
 
 impl MetricKind {
@@ -347,6 +349,7 @@ impl MetricKind {
             MetricKind::Min => "min",
             MetricKind::Max => "max",
             MetricKind::DistinctCount => "distinct_count",
+            MetricKind::Ratio => "ratio",
         }
     }
 
@@ -358,6 +361,7 @@ impl MetricKind {
             "min" => MetricKind::Min,
             "max" => MetricKind::Max,
             "distinct_count" => MetricKind::DistinctCount,
+            "ratio" => MetricKind::Ratio,
             _ => return None,
         })
     }
@@ -371,6 +375,10 @@ pub enum FilterOp {
     Lte,
     Gt,
     Gte,
+    /// True when the property is absent or null.
+    IsNull,
+    /// True when the property is present and not null.
+    IsNotNull,
 }
 
 impl FilterOp {
@@ -382,6 +390,8 @@ impl FilterOp {
             FilterOp::Lte => "lte",
             FilterOp::Gt => "gt",
             FilterOp::Gte => "gte",
+            FilterOp::IsNull => "is_null",
+            FilterOp::IsNotNull => "is_not_null",
         }
     }
 
@@ -393,6 +403,8 @@ impl FilterOp {
             "lte" => FilterOp::Lte,
             "gt" => FilterOp::Gt,
             "gte" => FilterOp::Gte,
+            "is_null" => FilterOp::IsNull,
+            "is_not_null" => FilterOp::IsNotNull,
             _ => return None,
         })
     }
@@ -430,8 +442,12 @@ pub struct MetricDef {
     pub name: String,
     pub object_type: String,
     pub kind: MetricKind,
-    /// The property aggregated; unused by `Count`, required by every other kind.
+    /// The property aggregated; unused by `Count` and `Ratio`, required by every other kind.
     pub property: Option<String>,
+    /// Ratio metrics only: the governed numerator metric (same object type).
+    pub numerator: Option<String>,
+    /// Ratio metrics only: the governed denominator metric (same object type).
+    pub denominator: Option<String>,
     /// Optional governed filter; the metric has exactly one computation.
     pub filter: Option<MetricFilter>,
     pub unit: String,
@@ -449,11 +465,26 @@ impl MetricDef {
         if self.version == 0 {
             return Err(bad("metric version starts at 1"));
         }
-        if self.kind == MetricKind::Count && self.property.is_some() {
-            return Err(bad("count metrics do not name a property"));
-        }
-        if self.kind != MetricKind::Count && self.property.is_none() {
-            return Err(bad("metric kind needs a property to aggregate"));
+        if self.kind == MetricKind::Ratio {
+            if self.property.is_some() {
+                return Err(bad("ratio metrics do not name a property"));
+            }
+            if self.numerator.is_none() || self.denominator.is_none() {
+                return Err(bad("ratio metrics name a numerator and a denominator metric"));
+            }
+            if self.filter.is_some() {
+                return Err(bad("ratio metrics inherit the filters of their part metrics"));
+            }
+        } else {
+            if self.numerator.is_some() || self.denominator.is_some() {
+                return Err(bad("only ratio metrics name numerator and denominator metrics"));
+            }
+            if self.kind == MetricKind::Count && self.property.is_some() {
+                return Err(bad("count metrics do not name a property"));
+            }
+            if self.kind != MetricKind::Count && self.property.is_none() {
+                return Err(bad("metric kind needs a property to aggregate"));
+            }
         }
         Ok(())
     }
@@ -464,6 +495,8 @@ impl MetricDef {
             ("object_type", Json::str(&self.object_type)),
             ("kind", Json::str(self.kind.as_str())),
             ("property", self.property.as_ref().map_or(Json::Null, Json::str)),
+            ("numerator", self.numerator.as_ref().map_or(Json::Null, Json::str)),
+            ("denominator", self.denominator.as_ref().map_or(Json::Null, Json::str)),
             ("filter", self.filter.as_ref().map_or(Json::Null, MetricFilter::to_json)),
             ("unit", Json::str(&self.unit)),
             ("description", Json::str(&self.description)),
@@ -479,6 +512,12 @@ impl MetricDef {
             None | Some(Json::Null) => None,
             Some(p) => Some(p.as_str().ok_or_else(|| bad("metric property must be a string"))?.to_owned()),
         };
+        let opt_name = |key: &str| -> Result<Option<String>, AetherError> {
+            match v.get(key) {
+                None | Some(Json::Null) => Ok(None),
+                Some(p) => Ok(Some(p.as_str().ok_or_else(|| bad(&format!("metric {key} must be a string")))?.to_owned())),
+            }
+        };
         let filter = match v.get("filter") {
             None | Some(Json::Null) => None,
             Some(f) => Some(MetricFilter::from_json(f)?),
@@ -488,6 +527,8 @@ impl MetricDef {
             object_type: req_str(v, "object_type")?,
             kind: MetricKind::parse(&req_str(v, "kind")?).ok_or_else(|| bad("unknown metric kind"))?,
             property,
+            numerator: opt_name("numerator")?,
+            denominator: opt_name("denominator")?,
             filter,
             unit: opt_str(v, "unit"),
             description: opt_str(v, "description"),
@@ -680,7 +721,7 @@ impl OntologyRegistry {
         if let Some(p) = &def.property {
             let prop = object.property(p).ok_or_else(|| bad("metric aggregates an undeclared property"))?;
             let ok = match def.kind {
-                MetricKind::Count | MetricKind::DistinctCount => true,
+                MetricKind::Count | MetricKind::DistinctCount | MetricKind::Ratio => true,
                 MetricKind::Sum | MetricKind::Avg => prop.kind.numeric(),
                 MetricKind::Min | MetricKind::Max => prop.kind.numeric() || prop.kind == PropertyType::String,
             };
@@ -690,11 +731,37 @@ impl OntologyRegistry {
         }
         if let Some(f) = &def.filter {
             let prop = object.property(&f.property).ok_or_else(|| bad("metric filter names an undeclared property"))?;
-            if !prop.kind.accepts(&f.value) {
-                return Err(bad("metric filter value does not match the property type"));
+            let null_check = matches!(f.op, FilterOp::IsNull | FilterOp::IsNotNull);
+            if null_check {
+                if f.value != Json::Null {
+                    return Err(bad("null checks take a null filter value"));
+                }
+            } else {
+                if !prop.kind.accepts(&f.value) {
+                    return Err(bad("metric filter value does not match the property type"));
+                }
+                if matches!(f.op, FilterOp::Lt | FilterOp::Lte | FilterOp::Gt | FilterOp::Gte) && !prop.kind.numeric() {
+                    return Err(bad("ordered metric filters need a numeric property"));
+                }
             }
-            if matches!(f.op, FilterOp::Lt | FilterOp::Lte | FilterOp::Gt | FilterOp::Gte) && !prop.kind.numeric() {
-                return Err(bad("ordered metric filters need a numeric property"));
+        }
+        if def.kind == MetricKind::Ratio {
+            let numerator = def.numerator.as_deref().unwrap_or_default();
+            let denominator = def.denominator.as_deref().unwrap_or_default();
+            if numerator == denominator {
+                return Err(bad("ratio metric numerator and denominator must differ"));
+            }
+            for part in [numerator, denominator] {
+                if part == def.name {
+                    return Err(bad("a ratio metric cannot reference itself"));
+                }
+                let dep = self.metrics.get(part).ok_or_else(|| bad("ratio metric references an unregistered metric"))?;
+                if dep.object_type != def.object_type {
+                    return Err(bad("ratio metric parts must share the object type"));
+                }
+                if dep.kind == MetricKind::Ratio {
+                    return Err(bad("ratio metric parts must be non-ratio metrics"));
+                }
             }
         }
         if let Some(prev) = self.metrics.get(&def.name) {
@@ -932,6 +999,8 @@ mod tests {
                 object_type: "Device".to_owned(),
                 kind: MetricKind::Sum,
                 property: Some("label".to_owned()),
+                numerator: None,
+                denominator: None,
                 filter: None,
                 unit: String::new(),
                 description: String::new(),
@@ -948,6 +1017,8 @@ mod tests {
                 object_type: "Device".to_owned(),
                 kind: MetricKind::Count,
                 property: None,
+                numerator: None,
+                denominator: None,
                 filter: Some(MetricFilter {
                     property: "revoked".to_owned(),
                     op: FilterOp::Eq,
@@ -990,6 +1061,8 @@ mod tests {
             object_type: "Device".to_owned(),
             kind,
             property: property.map(str::to_owned),
+            numerator: None,
+            denominator: None,
             filter: None,
             unit: String::new(),
             description: String::new(),
@@ -1059,6 +1132,8 @@ mod tests {
                 object_type: "Device".to_owned(),
                 kind: MetricKind::DistinctCount,
                 property: Some("label".to_owned()),
+                numerator: None,
+                denominator: None,
                 filter: Some(MetricFilter { property: "revoked".to_owned(), op: FilterOp::Eq, value: Json::Bool(false) }),
                 unit: "ratio".to_owned(),
                 description: "share of devices that are not revoked".to_owned(),

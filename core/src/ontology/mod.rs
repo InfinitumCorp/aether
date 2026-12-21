@@ -4,9 +4,14 @@
 //! * [`registry`]: typed object types, link types and governed metric definitions with
 //!   schema validation, versioning and an append-only schema history.
 //! * [`json`]: deterministic dependency-free JSON used for persistence and the agent surface.
+//! * [`seed`]: the ÆTHER domain (Identity, Device, Contact, Conversation, Message, Receipt,
+//!   Relay, their links and governed metrics).
+//! * [`query`]: filtered search, link traversal and governed metric aggregation.
 
 pub mod json;
+pub mod query;
 pub mod registry;
+pub mod seed;
 pub mod store;
 
 pub use json::Json;
@@ -14,4 +19,8 @@ pub use registry::{
     Cardinality, FilterOp, LinkType, MetricDef, MetricFilter, MetricKind, ObjectType, OntologyRegistry, PropertyDef,
     PropertyType, SchemaChange, ONTOLOGY_SCHEMA,
 };
+pub use query::{
+    aggregate, neighbors, search, traverse, Direction, MetricGroup, MetricResult, Neighbor, TraversalPath,
+};
+pub use seed::{domain_registry, domain_store, register_domain, SEED_AT_MS};
 pub use store::{OntologyStore, StoredLink, StoredObject};
