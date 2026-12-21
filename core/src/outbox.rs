@@ -89,7 +89,11 @@ impl Outbox {
         };
         let id = item.id.clone();
         let q = self.queues.entry(peer.to_owned()).or_default();
-        if q.len() == MAX_QUEUED {
+        if q.len() >= MAX_QUEUED {
+            // Reclaim expired items before evicting one that can still be delivered.
+            q.retain(|i| !i.expired(now_ms));
+        }
+        while q.len() >= MAX_QUEUED {
             q.pop_front();
         }
         q.push_back(item);
@@ -235,5 +239,18 @@ mod tests {
         let b = box_.enqueue_at("peer", "same", 9, 1_000).unwrap();
         assert_ne!(a, b);
         assert_eq!(box_.pending("peer", 9).len(), 2);
+    }
+
+    #[test]
+    fn a_full_queue_reclaims_expired_items_before_evicting_live_ones() {
+        let mut box_ = Outbox::default();
+        let live = box_.enqueue_at("peer", "live", 0, 1_000_000).unwrap();
+        for i in 0..(MAX_QUEUED - 1) {
+            box_.enqueue_at("peer", &format!("s{i}"), 0, 10).unwrap();
+        }
+        box_.enqueue_at("peer", "new", 500, 1_000_000).unwrap();
+        let ids: Vec<_> = box_.pending("peer", 500).into_iter().map(|i| i.body).collect();
+        assert_eq!(ids, vec!["live".to_string(), "new".to_string()]);
+        assert!(box_.ack(&live));
     }
 }
