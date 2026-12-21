@@ -16,10 +16,10 @@ secrets are refused at registration.
 | Deterministic JSON (persistence + agent surface) | `ontology/json.rs` | done |
 | Object store, links/cardinality enforcement, JSON + file persistence | `ontology/store.rs` | done |
 | Query engine: filtered search, link traversal, governed metric aggregation with group-by | `ontology/query.rs` | done |
-| Lineage and impact analysis | `ontology/lineage.rs` | implemented |
-| Action types, policies, dry-run, audit | `ontology/actions.rs` | implemented |
+| Lineage and impact analysis | `ontology/lineage.rs` | done |
+| Action types, policies, dry-run, audit | `ontology/actions.rs` | done |
 | Seed domain (Identity, Device, Contact, Conversation, Message, Receipt, Relay + links + metrics) | `ontology/seed.rs` | done |
-| Agent surface (tool descriptors / JSON commands) | `ontology/api.rs` | planned |
+| Agent surface (MCP-style tool descriptors, JSON dispatcher, HTTP route mapping) | `ontology/agent.rs` | done (Kotlin/web bindings planned) |
 
 ## Object types
 
@@ -193,6 +193,16 @@ Every attempt appends one hash-chained entry (built on `audit.rs`): `ontology.ac
 Column policy: properties marked `sensitive` are masked (`***`) by `mask_properties` unless the principal has the `pii_reader` role, and cannot be used as filters or group-by keys.
 
 Domain actions: `send_message` (creates a Message envelope and its `has_message` link, requires an active conversation, role `member`, sender must be the caller's `identity_id`), `mark_read` (delivered -> read), `revoke_device` (owner or admin).
+
+## Agent surface (`ontology/agent.rs`)
+
+`OntologyService { store, engine, lineage }` (`OntologyService::domain(at_ms)` builds the seeded ÆTHER domain) exposes nine tools through `call(principal, tool, args, at_ms)`; `tool_descriptors()` returns MCP-style descriptors (`name`, `description`, JSON-schema `input_schema`):
+
+`ontology_describe`, `ontology_search`, `ontology_neighbors`, `ontology_traverse`, `ontology_metric`, `ontology_impact`, `ontology_provenance`, `ontology_action` (`dry_run` supported), `ontology_audit`.
+
+HTTP style via `handle_http(principal, method, path, body, at_ms)`: `GET /ontology/tools` lists descriptors, `POST /ontology/tools/<name>` runs a tool with a JSON body (64 KiB cap). Status codes: 200 ok, 400 bad input, 403 policy denied, 404 unknown route/tool, 405 wrong method, 413 body too large.
+
+The `Principal` comes from the host's authentication, never from tool arguments. Reads mask `sensitive` properties unless the caller holds `pii_reader`. Agents should call `ontology_metric` for KPIs instead of computing them, and `ontology_action` with `dry_run: true` before committing. Every failure is `{"ok":false,"error":...}` with coarse messages.
 
 ## Extending
 
