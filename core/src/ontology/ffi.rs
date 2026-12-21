@@ -31,6 +31,28 @@ impl OntologyAgent {
         })
     }
 
+    /// Restores a previously saved ontology (store, lineage and audit chain are re-verified).
+    #[uniffi::constructor]
+    pub fn open(principal_id: String, roles: Vec<String>, path: String) -> Result<Self, AetherError> {
+        if principal_id.is_empty() || principal_id.len() > 128 || roles.len() > 32 {
+            return Err(AetherError::malformed("invalid principal"));
+        }
+        let role_refs: Vec<&str> = roles.iter().map(String::as_str).collect();
+        Ok(Self {
+            service: Mutex::new(OntologyService::load_from_file(std::path::Path::new(&path))?),
+            principal: Principal::new(&principal_id, &role_refs, &[]),
+        })
+    }
+
+    /// Atomically persists the ontology to `path`.
+    pub fn save(&self, path: String) -> Result<(), AetherError> {
+        let svc = self
+            .service
+            .lock()
+            .map_err(|_| AetherError::malformed("unavailable"))?;
+        svc.save_to_file(std::path::Path::new(&path))
+    }
+
     /// MCP-style tool descriptors as JSON text.
     pub fn tools_json(&self) -> String {
         tool_descriptors().to_text()
@@ -64,5 +86,19 @@ mod tests {
         let unknown = Json::parse(&a.call("nope".into(), "{}".into(), 2_000)).unwrap();
         assert_eq!(unknown.get("ok").and_then(Json::as_bool), Some(false));
         assert!(OntologyAgent::new(String::new(), vec![], 0).is_err());
+    }
+
+    #[test]
+    fn ffi_save_and_open_round_trip() {
+        let dir = std::env::temp_dir().join(format!("aether-ffi-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("onto.json").to_string_lossy().into_owned();
+        let a = OntologyAgent::new("agent-1".into(), vec![], 1_000).unwrap();
+        a.save(path.clone()).unwrap();
+        let b = OntologyAgent::open("agent-1".into(), vec![], path.clone()).unwrap();
+        let r = Json::parse(&b.call("ontology_describe".into(), "{}".into(), 2_000)).unwrap();
+        assert_eq!(r.get("ok").and_then(Json::as_bool), Some(true));
+        assert!(OntologyAgent::open("agent-1".into(), vec![], dir.join("missing.json").to_string_lossy().into_owned()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
