@@ -454,17 +454,49 @@ mod tests {
 
     #[test]
     fn sensitive_properties_are_masked_for_agents() {
-        let (mut s, t) = svc();
-        let sensitive: Vec<(String, String)> = s
-            .store
-            .registry()
-            .object_types()
-            .flat_map(|o| o.properties.iter().filter(|p| p.sensitive).map(|p| (o.name.clone(), p.name.clone())).collect::<Vec<_>>())
-            .collect();
-        // Whatever the seed marks sensitive must never come back raw to a non-PII caller.
-        for (ty, _) in &sensitive {
-            let r = s.call(&alice(), "ontology_search", &args(&format!(r#"{{"type":"{ty}"}}"#)), t);
-            assert_eq!(r.get("ok"), Some(&Json::Bool(true)));
-        }
+        use crate::ontology::registry::{PropertyDef, PropertyType};
+        use crate::ontology::seed::domain_registry;
+        let t = SEED_AT_MS + 1000;
+        let mut registry = domain_registry(SEED_AT_MS).unwrap();
+        let mut device = registry.object_type("Device").unwrap().clone();
+        device.version += 1;
+        device.properties.push(PropertyDef {
+            name: "nickname".to_owned(),
+            kind: PropertyType::String,
+            required: false,
+            sensitive: true,
+            allowed: Vec::new(),
+            description: "user-chosen label".to_owned(),
+        });
+        registry.register_object_type(device, SEED_AT_MS + 1, "add sensitive nickname").unwrap();
+        let mut store = OntologyStore::new(registry);
+        let Json::Obj(m) = args(&format!(
+            r#"{{"device_id":"d1","platform":"android","revoked":false,"registered_at":{t},"nickname":"secret-label"}}"#
+        )) else {
+            panic!()
+        };
+        store.put_object("Device", m, t).unwrap();
+        let engine = ActionEngine::with_domain(&store).unwrap();
+        let lineage = super::super::lineage::domain_lineage(store.registry(), SEED_AT_MS).unwrap();
+        let mut s = OntologyService::new(store, engine, lineage);
+
+        let r = s.call(&alice(), "ontology_search", &args(r#"{"type":"Device"}"#), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(true)));
+        let text = r.to_text();
+        assert!(!text.contains("secret-label"), "sensitive value leaked: {text}");
+        assert!(text.contains("***"));
+
+        let cleared = Principal::new("alice", &["member", "pii_reader"], &[("identity_id", "alice")]);
+        let r = s.call(&cleared, "ontology_search", &args(r#"{"type":"Device"}"#), t);
+        assert!(r.to_text().contains("secret-label"));
+
+        // Sensitive columns are not usable as filters by uncleared callers' queries either.
+        let r = s.call(
+            &alice(),
+            "ontology_search",
+            &args(r#"{"type":"Device","filters":[{"property":"nickname","op":"eq","value":"secret-label"}]}"#),
+            t,
+        );
+        assert!(!r.to_text().contains("secret-label\""), "filter oracle leaked value: {}", r.to_text());
     }
 }
