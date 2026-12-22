@@ -975,4 +975,18 @@ mod tests {
         assert!(s.get_object("Message", &Json::str("ghost")).is_none());
         assert!(e.verify_audit().is_ok());
     }
+
+    #[test]
+    fn dry_run_mark_read_does_not_change_revision() {
+        let (mut s, mut e, t) = world();
+        send(&mut e, &mut s, &alice(), "m1", t + 1, false).unwrap();
+        let mut p = s.get_object("Message", &Json::str("m1")).unwrap().properties.clone();
+        p.insert("status".to_owned(), Json::str("delivered"));
+        s.put_object("Message", p, t + 2).unwrap();
+        let before = s.get_object("Message", &Json::str("m1")).unwrap().revision;
+        let r = e.execute(&mut s, &alice(), "mark_read", &Json::str("m1"), &BTreeMap::new(), t + 3, true);
+        assert!(r.is_ok());
+        assert_eq!(s.get_object("Message", &Json::str("m1")).unwrap().revision, before);
+        assert!(e.verify_audit().is_ok());
+    }
 }
