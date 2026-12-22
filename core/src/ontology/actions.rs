@@ -989,4 +989,17 @@ mod tests {
         assert_eq!(s.get_object("Message", &Json::str("m1")).unwrap().revision, before);
         assert!(e.verify_audit().is_ok());
     }
+
+    #[test]
+    fn dry_run_revoke_device_leaves_device_and_allows_real_run() {
+        let (mut s, mut e, t) = world();
+        let before = s.get_object("Device", &Json::str("d1")).unwrap().revision;
+        let none = BTreeMap::new();
+        e.execute(&mut s, &alice(), "revoke_device", &Json::str("d1"), &none, t + 1, true).unwrap();
+        let d = s.get_object("Device", &Json::str("d1")).unwrap();
+        assert_eq!(d.revision, before);
+        assert_eq!(d.get("revoked"), Some(&Json::Bool(false)));
+        assert!(e.execute(&mut s, &alice(), "revoke_device", &Json::str("d1"), &none, t + 2, false).is_ok());
+        assert!(e.verify_audit().is_ok());
+    }
 }
