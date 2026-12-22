@@ -966,4 +966,13 @@ mod tests {
         assert!(s.get_object("Message", &Json::str("m1")).is_none());
         assert!(e.verify_audit().is_ok());
     }
+
+    #[test]
+    fn mark_read_on_missing_target_is_rejected_without_side_effects() {
+        let (mut s, mut e, t) = world();
+        let r = e.execute(&mut s, &alice(), "mark_read", &Json::str("ghost"), &BTreeMap::new(), t + 1, false);
+        assert!(r.is_err());
+        assert!(s.get_object("Message", &Json::str("ghost")).is_none());
+        assert!(e.verify_audit().is_ok());
+    }
 }
