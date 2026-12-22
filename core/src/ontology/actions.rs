@@ -955,4 +955,15 @@ mod tests {
         assert_eq!(restored.to_json().to_text(), s.to_json().to_text());
         assert_eq!(restored.get_object("Message", &Json::str("m1")).unwrap().revision, 3);
     }
+
+    #[test]
+    fn unknown_action_is_rejected_without_side_effects() {
+        let (mut s, mut e, t) = world();
+        let links = s.link_count();
+        let r = e.execute(&mut s, &alice(), "no_such_action", &Json::str("m1"), &BTreeMap::new(), t + 1, false);
+        assert!(r.is_err());
+        assert_eq!(s.link_count(), links);
+        assert!(s.get_object("Message", &Json::str("m1")).is_none());
+        assert!(e.verify_audit().is_ok());
+    }
 }
