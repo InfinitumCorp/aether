@@ -107,8 +107,8 @@ impl OntologyStore {
         let key = (type_name.to_owned(), id_key(&id));
         let (created_at_ms, revision) = match self.objects.get(&key) {
             Some(prev) => {
-                if at_ms < prev.updated_at_ms {
-                    return Err(AetherError::state("object update time went backwards"));
+                if at_ms <= prev.updated_at_ms {
+                    return Err(AetherError::state("object update time must be later than the previous write"));
                 }
                 (prev.created_at_ms, prev.revision + 1)
             }
@@ -278,10 +278,16 @@ impl OntologyStore {
             let created = o.get("created_at_ms").and_then(Json::as_i64).ok_or_else(|| bad("stored object needs created_at_ms"))?;
             let updated = o.get("updated_at_ms").and_then(Json::as_i64).ok_or_else(|| bad("stored object needs updated_at_ms"))?;
             let revision = o.get("revision").and_then(Json::as_i64).ok_or_else(|| bad("stored object needs a revision"))?;
-            let stored = store.put_object(type_name, props, updated)?;
-            if stored.created_at_ms != created || stored.revision as i64 != revision {
+            if revision < 1 || created > updated || (revision == 1) != (created == updated) || revision - 1 > updated - created {
                 return Err(bad("stored object history does not match its contents"));
             }
+            let mut stored = store.put_object(type_name, props, created)?;
+            // Updates are strictly later than the previous write, so a restored object with
+            // `revision` writes spans `created..=updated`; restore its recorded history.
+            stored.updated_at_ms = updated;
+            stored.revision = revision as u64;
+            let key = (stored.type_name.clone(), id_key(&stored.id));
+            store.objects.insert(key, stored);
         }
         let links = v.get("links").and_then(Json::as_arr).ok_or_else(|| bad("ontology store needs a links array"))?;
         for l in links {
