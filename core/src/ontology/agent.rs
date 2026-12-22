@@ -553,4 +553,20 @@ mod tests {
         assert!(OntologyService::load_from_file(&dir.join("missing.json")).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn corrupt_or_audit_tampered_files_are_refused() {
+        let (mut s, t) = svc();
+        let body = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":64},"dry_run":false}"#;
+        let r = s.call(&alice(), "ontology_action", &args(body), t + 5);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(true)));
+        let text = s.to_json().to_text();
+        assert!(OntologyService::from_json(&Json::parse(&text).unwrap()).is_ok());
+        let at = text.rfind("send_message").expect("audit entry present");
+        let mut forged = text.clone();
+        forged.replace_range(at..at + "send_message".len(), "mark_read   ");
+        let parsed = Json::parse(&forged);
+        assert!(parsed.is_err() || OntologyService::from_json(&parsed.unwrap()).is_err(), "forged audit entry must not load");
+        assert!(Json::parse(&text[..text.len() / 2]).is_err());
+    }
 }
