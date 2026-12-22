@@ -346,6 +346,18 @@ mod tests {
     }
 
     #[test]
+    fn impact_and_provenance_exclude_start_and_leaf_has_no_impact() {
+        let r = reg();
+        let g = domain_lineage(&r, 5).unwrap();
+        let src = NodeRef::source("relay.ack_log");
+        assert!(g.impact(&src).iter().all(|i| i.node != src));
+        let leaf = NodeRef::consumer("agent:delivery_health");
+        assert!(g.impact(&leaf).is_empty());
+        assert!(g.provenance(&leaf).iter().all(|i| i.node != leaf));
+        assert!(!g.provenance(&leaf).is_empty());
+    }
+
+    #[test]
     fn object_impact_includes_field_impact() {
         let r = reg();
         let g = domain_lineage(&r, 5).unwrap();
