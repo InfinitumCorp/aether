@@ -682,6 +682,21 @@ mod tests {
         assert!(traverse(&s, "Conversation", &Json::str("conv-1"), 0, None).unwrap().is_empty());
     }
 
+    #[test]
+    fn traverse_is_breadth_first_and_walks_links_in_reverse() {
+        let s = fixture();
+        let paths = traverse(&s, "Conversation", &Json::str("conv-1"), 3, None).unwrap();
+        let depths: Vec<usize> = paths.iter().map(|p| p.depth).collect();
+        let mut sorted = depths.clone();
+        sorted.sort_unstable();
+        assert_eq!(depths, sorted, "paths are emitted breadth-first");
+        // relay-1 reaches both of its messages via the reverse `routed_via` link.
+        let from_relay = traverse(&s, "Relay", &Json::str("relay-1"), 1, Some(&["routed_via"])).unwrap();
+        let mut reached: Vec<String> = from_relay.iter().map(|p| p.nodes.last().unwrap().1.to_text()).collect();
+        reached.sort();
+        assert_eq!(reached, vec!["\"m1\"".to_owned(), "\"m2\"".to_owned()]);
+    }
+
     fn value(result: &MetricResult) -> &Json {
         assert_eq!(result.groups.len(), 1);
         &result.groups[0].value
