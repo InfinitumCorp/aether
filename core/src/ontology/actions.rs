@@ -1024,4 +1024,27 @@ mod tests {
         assert!(e.execute(&mut s, &alice(), "revoke_device", &Json::str("d1"), &none, t + 2, false).is_ok());
         assert!(e.verify_audit().is_ok());
     }
+
+    #[test]
+    fn restore_audit_round_trips_and_rejects_tampering_and_non_empty_log() {
+        let (mut s, mut e, t) = world();
+        send(&mut e, &mut s, &alice(), "m1", t + 1, false).unwrap();
+        let exported = e.audit_to_json();
+        let head = e.verify_audit().unwrap();
+
+        let mut fresh = ActionEngine::with_domain(&s).unwrap();
+        fresh.restore_audit(&exported).unwrap();
+        assert_eq!(fresh.verify_audit().unwrap(), head);
+        assert_eq!(fresh.audit_log().len(), e.audit_log().len());
+
+        // restoring into a non-empty log is refused
+        assert!(fresh.restore_audit(&exported).is_err());
+
+        // a tampered entry fails hash-chain verification
+        let tampered = exported.to_text().replacen("alice", "mallory", 1);
+        let tampered = Json::parse(&tampered).unwrap();
+        let mut other = ActionEngine::with_domain(&s).unwrap();
+        assert!(other.restore_audit(&tampered).is_err());
+        assert!(other.audit_log().is_empty());
+    }
 }
