@@ -445,4 +445,21 @@ mod tests {
         assert!(g.add_edge(&r, src, NodeRef::object("bad name!"), "", 1).is_err());
         assert!(g.edges().is_empty());
     }
+
+    #[test]
+    fn diamond_uses_shortest_distance_and_unknown_node_has_no_impact() {
+        let r = reg();
+        let mut g = LineageGraph::new();
+        let (s, a, b, c) = (NodeRef::source("s"), NodeRef::transform("a"), NodeRef::transform("b"), NodeRef::transform("c"));
+        g.add_edge(&r, s.clone(), a.clone(), "", 1).unwrap();
+        g.add_edge(&r, a.clone(), b.clone(), "", 1).unwrap();
+        g.add_edge(&r, b.clone(), c.clone(), "", 1).unwrap();
+        g.add_edge(&r, s.clone(), c.clone(), "", 1).unwrap();
+        let imp = g.impact(&s);
+        let dist = |n: &NodeRef| imp.iter().find(|i| &i.node == n).map(|i| i.distance);
+        assert_eq!(dist(&c), Some(1));
+        assert_eq!(dist(&b), Some(2));
+        assert!(g.impact(&NodeRef::source("ghost")).is_empty());
+        assert!(g.provenance(&NodeRef::source("ghost")).is_empty());
+    }
 }
