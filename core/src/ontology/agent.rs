@@ -623,6 +623,19 @@ mod tests {
     }
 
     #[test]
+    fn numeric_arguments_out_of_range_are_rejected_not_clamped() {
+        let (mut s, t) = svc();
+        let a = alice();
+        for bad_arg in [r#""limit":-1"#, r#""limit":"5""#, r#""offset":-3"#, r#""limit":1.5"#] {
+            let body = format!(r#"{{"type":"Device",{bad_arg}}}"#);
+            let r = s.call(&a, "ontology_search", &args(&body), t);
+            assert_eq!(r.get("ok"), Some(&Json::Bool(false)), "arg {bad_arg} must be rejected");
+        }
+        let r = s.call(&a, "ontology_search", &args(r#"{"type":"Device","limit":null}"#), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(true)));
+    }
+
+    #[test]
     fn corrupt_or_audit_tampered_files_are_refused() {
         let (mut s, t) = svc();
         let body = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":64},"dry_run":false}"#;
