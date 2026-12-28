@@ -587,6 +587,21 @@ mod tests {
     }
 
     #[test]
+    fn http_routes_are_exact_and_multibyte_bodies_count_bytes() {
+        let (mut s, t) = svc();
+        let a = alice();
+        for path in ["/ontology/tools?x=1", "/ontology/tools/", "/ontology", "/Ontology/tools", "/ontology/tools/../tools"] {
+            let (code, _) = s.handle_http(&a, "GET", path, "", t);
+            assert!(code == 404 || code == 405, "path {path} gave {code}");
+        }
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools", "{}", t).0, 404);
+        // 3-byte chars: 22000 chars = 66000 bytes > 64 KiB although char count is below the cap.
+        let big = format!("{{\"q\":\"{}\"}}", "\u{20ac}".repeat(22000));
+        assert!(big.chars().count() < 64 * 1024 && big.len() > 64 * 1024);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", &big, t).0, 413);
+    }
+
+    #[test]
     fn corrupt_or_audit_tampered_files_are_refused() {
         let (mut s, t) = svc();
         let body = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":64},"dry_run":false}"#;
