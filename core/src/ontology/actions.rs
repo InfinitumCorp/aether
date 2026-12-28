@@ -867,6 +867,28 @@ mod tests {
     }
 
     #[test]
+    fn restore_audit_rejects_non_empty_engine_and_malformed_entries() {
+        let (mut s, mut e, t) = world();
+        send(&mut e, &mut s, &alice(), "m1", t + 1, false).unwrap();
+        let doc = e.audit_to_json();
+        // Restoring over an existing log is refused and leaves it untouched.
+        let before = e.audit_to_json().to_text();
+        assert!(e.restore_audit(&doc).is_err());
+        assert_eq!(e.audit_to_json().to_text(), before);
+        // Non-array, bad hex and missing fields are refused.
+        assert!(ActionEngine::new().restore_audit(&Json::str("x")).is_err());
+        let text = doc.to_text();
+        let bad_hex = text.replacen("\"hash\":\"", "\"hash\":\"zz", 1);
+        assert!(ActionEngine::new().restore_audit(&Json::parse(&bad_hex).unwrap()).is_err());
+        let missing = text.replacen("\"actor\"", "\"actr\"", 1);
+        assert!(ActionEngine::new().restore_audit(&Json::parse(&missing).unwrap()).is_err());
+        // An empty log restores to an empty log.
+        let mut empty = ActionEngine::new();
+        empty.restore_audit(&Json::Arr(vec![])).unwrap();
+        assert!(empty.audit_log().is_empty());
+    }
+
+    #[test]
     fn audit_log_is_hash_chained_and_tamper_evident() {
         let (mut s, mut e, t) = world();
         send(&mut e, &mut s, &alice(), "m1", t + 1, false).unwrap();
