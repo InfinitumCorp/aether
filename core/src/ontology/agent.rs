@@ -670,4 +670,18 @@ mod tests {
         assert!(parsed.is_err() || OntologyService::from_json(&parsed.unwrap()).is_err(), "forged audit entry must not load");
         assert!(Json::parse(&text[..text.len() / 2]).is_err());
     }
+
+    #[test]
+    fn every_advertised_tool_dispatches_and_unknown_tool_is_rejected() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let r = s.call(&a, "ontology_nope", &args("{}"), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        let unknown_msg = r.to_text();
+        for name in TOOLS {
+            let r = s.call(&a, name, &args("{}"), t);
+            assert!(r.get("ok").is_some(), "{name} must return an ok field");
+            assert_ne!(r.to_text(), unknown_msg, "{name} must not hit the unknown-tool path");
+        }
+    }
 }
