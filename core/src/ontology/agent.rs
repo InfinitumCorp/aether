@@ -490,6 +490,23 @@ mod tests {
     }
 
     #[test]
+    fn rejected_requests_never_touch_the_audit_log() {
+        let (mut s, t) = svc();
+        let before = s.engine.audit_log().len();
+        let a = alice();
+        let _ = s.handle_http(&a, "POST", "/ontology/tools/ontology_action", "[1,2]", t);
+        let _ = s.handle_http(&a, "POST", "/ontology/tools/ontology_action", "{not json", t);
+        let _ = s.handle_http(&a, "POST", "/ontology/tools/", "{}", t);
+        let _ = s.handle_http(&a, "DELETE", "/ontology/tools/ontology_action", "{}", t);
+        assert_eq!(s.engine.audit_log().len(), before, "malformed requests must not append audit entries");
+        let nobody = Principal::new("eve", &[], &[]);
+        let body = r#"{"action":"revoke_device","target_id":"d1","params":{},"dry_run":false}"#;
+        let (code, _) = s.handle_http(&nobody, "POST", "/ontology/tools/ontology_action", body, t);
+        assert!(code >= 400);
+        assert!(s.engine.audit_log().len() <= before + 1, "a denial records at most one audit entry");
+    }
+
+    #[test]
     fn sensitive_properties_are_masked_for_agents() {
         use crate::ontology::registry::{PropertyDef, PropertyType};
         use crate::ontology::seed::domain_registry;
