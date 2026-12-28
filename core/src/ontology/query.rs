@@ -730,6 +730,13 @@ mod tests {
     }
 
     #[test]
+    fn traverse_rejects_unregistered_link_filter_and_missing_start() {
+        let s = fixture();
+        assert!(traverse(&s, "Conversation", &Json::str("conv-1"), 2, Some(&["no_such_link"])).is_err());
+        assert!(traverse(&s, "Conversation", &Json::str("absent"), 2, None).is_err());
+    }
+
+    #[test]
     fn traverse_is_deterministic_and_returns_shortest_paths() {
         let s = fixture();
         let a = traverse(&s, "Conversation", &Json::str("conv-1"), MAX_TRAVERSAL_DEPTH, None).unwrap();
