@@ -623,6 +623,28 @@ mod tests {
     }
 
     #[test]
+    fn search_combines_filters_and_handles_paging_edges() {
+        let s = fixture();
+        let both = search(
+            &s,
+            "Message",
+            &[
+                not_null("delivered_at"),
+                MetricFilter { property: "delivery_latency_ms".to_owned(), op: FilterOp::Gte, value: Json::int(80) },
+            ],
+            None,
+            0,
+        )
+        .unwrap();
+        assert_eq!(ids(&both, "message_id"), vec!["m2", "m3"]);
+        let none = search(&s, "Message", &[not_null("delivered_at"), eq("status", Json::str("failed"))], None, 0).unwrap();
+        assert!(none.is_empty());
+        assert!(search(&s, "Message", &[], None, 100).unwrap().is_empty());
+        let huge = search(&s, "Message", &[], Some(usize::MAX), 0).unwrap();
+        assert_eq!(huge.len(), 4);
+    }
+
+    #[test]
     fn neighbors_respect_direction_and_link_type() {
         let s = fixture();
         let out = neighbors(&s, "Identity", &Json::str("id-1"), Some("owns"), Direction::Outgoing).unwrap();
