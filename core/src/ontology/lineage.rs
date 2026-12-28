@@ -432,4 +432,17 @@ mod tests {
         assert_eq!(back.provenance(&n), g.provenance(&n));
         assert_eq!(back.node_count(), g.node_count());
     }
+
+    #[test]
+    fn unknown_object_field_and_malformed_names_are_refused() {
+        let r = reg();
+        let mut g = LineageGraph::new();
+        let src = NodeRef::source("db");
+        assert!(g.add_edge(&r, src.clone(), NodeRef::object("Nope"), "", 1).is_err());
+        assert!(g.add_edge(&r, src.clone(), NodeRef::field("Message", "no_such_prop"), "", 1).is_err());
+        assert!(g.add_edge(&r, src.clone(), NodeRef::field("Nope", "x"), "", 1).is_err());
+        assert!(g.add_edge(&r, src.clone(), NodeRef::new(NodeKind::Field, "nodot"), "", 1).is_err());
+        assert!(g.add_edge(&r, src, NodeRef::object("bad name!"), "", 1).is_err());
+        assert!(g.edges().is_empty());
+    }
 }
