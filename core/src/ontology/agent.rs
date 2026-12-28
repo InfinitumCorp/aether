@@ -636,6 +636,26 @@ mod tests {
     }
 
     #[test]
+    fn malformed_neighbors_and_traverse_arguments_are_rejected() {
+        let (mut s, t) = svc();
+        let a = alice();
+        for (tool, body) in [
+            ("ontology_neighbors", r#"{"type":"Conversation","id":"c1","direction":"sideways"}"#),
+            ("ontology_neighbors", r#"{"type":"Conversation"}"#),
+            ("ontology_neighbors", r#"{"id":"c1"}"#),
+            ("ontology_traverse", r#"{"type":"Identity","id":"alice","link_types":"owns"}"#),
+            ("ontology_traverse", r#"{"type":"Identity","id":"alice","link_types":[5]}"#),
+            ("ontology_traverse", r#"{"type":"Identity","id":"alice","max_depth":-1}"#),
+            ("ontology_traverse", r#"{"type":"Identity"}"#),
+        ] {
+            let r = s.call(&a, tool, &args(body), t);
+            assert_eq!(r.get("ok"), Some(&Json::Bool(false)), "{tool} {body} must be rejected");
+        }
+        let r = s.call(&a, "ontology_traverse", &args(r#"{"type":"Identity","id":"alice","link_types":null}"#), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(true)));
+    }
+
+    #[test]
     fn corrupt_or_audit_tampered_files_are_refused() {
         let (mut s, t) = svc();
         let body = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":64},"dry_run":false}"#;
