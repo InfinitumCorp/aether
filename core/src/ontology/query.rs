@@ -666,6 +666,24 @@ mod tests {
     }
 
     #[test]
+    fn neighbors_with_unmatched_link_filter_or_wrong_side_is_empty_and_sorted() {
+        let s = fixture();
+        // A link filter naming no link type touching the object yields nothing.
+        let none = neighbors(&s, "Message", &Json::str("m1"), Some("owns"), Direction::Both).unwrap();
+        assert!(none.is_empty());
+        let unknown = neighbors(&s, "Message", &Json::str("m1"), Some("no_such_link"), Direction::Both).unwrap();
+        assert!(unknown.is_empty());
+        // Results are ordered by (link type, object type, id).
+        let all = neighbors(&s, "Message", &Json::str("m1"), None, Direction::Both).unwrap();
+        let keys: Vec<(String, String)> = all.iter().map(|n| (n.link_type.clone(), n.object_type.clone())).collect();
+        let mut sorted = keys.clone();
+        sorted.sort();
+        assert_eq!(keys, sorted);
+        // Repeated calls are deterministic.
+        assert_eq!(all, neighbors(&s, "Message", &Json::str("m1"), None, Direction::Both).unwrap());
+    }
+
+    #[test]
     fn traverse_finds_multihop_paths_with_depth_and_link_limits() {
         let s = fixture();
         let paths = traverse(&s, "Conversation", &Json::str("conv-1"), 2, None).unwrap();
