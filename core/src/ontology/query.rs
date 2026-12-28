@@ -748,6 +748,14 @@ mod tests {
     }
 
     #[test]
+    fn traverse_depth_zero_reaches_nothing_but_still_validates_start() {
+        let s = fixture();
+        let none = traverse(&s, "Conversation", &Json::str("conv-1"), 0, None).unwrap();
+        assert!(none.is_empty(), "zero hops reaches no other object");
+        assert!(traverse(&s, "Conversation", &Json::str("absent"), 0, None).is_err());
+    }
+
+    #[test]
     fn traverse_rejects_unregistered_link_filter_and_missing_start() {
         let s = fixture();
         assert!(traverse(&s, "Conversation", &Json::str("conv-1"), 2, Some(&["no_such_link"])).is_err());
