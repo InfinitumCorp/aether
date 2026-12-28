@@ -490,6 +490,17 @@ mod tests {
     }
 
     #[test]
+    fn http_method_checked_before_tool_and_paths_are_not_normalised() {
+        let (mut s, t) = svc();
+        let a = alice();
+        assert_eq!(s.handle_http(&a, "GET", "/ontology/tools/zzz", "", t).0, 405);
+        assert_eq!(s.handle_http(&a, "DELETE", "/ontology/tools/ontology_describe", "", t).0, 405);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe?x=1", "{}", t).0, 404);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/", "{}", t).0, 404);
+        assert_eq!(s.handle_http(&a, "get", "/ontology/tools", "", t).0, 404);
+    }
+
+    #[test]
     fn rejected_requests_never_touch_the_audit_log() {
         let (mut s, t) = svc();
         let before = s.engine.audit_log().len();
