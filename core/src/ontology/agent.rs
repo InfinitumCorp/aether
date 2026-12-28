@@ -572,6 +572,21 @@ mod tests {
     }
 
     #[test]
+    fn http_body_limit_boundary_and_non_object_bodies() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let pad = " ".repeat(64 * 1024 - 2);
+        let at_limit = format!("{{{pad}}}");
+        assert_eq!(at_limit.len(), 64 * 1024);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", &at_limit, t).0, 200);
+        let over = format!("{at_limit} ");
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", &over, t).0, 413);
+        for body in ["[1,2]", "42", "\"x\"", "null"] {
+            assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", body, t).0, 400, "body {body}");
+        }
+    }
+
+    #[test]
     fn corrupt_or_audit_tampered_files_are_refused() {
         let (mut s, t) = svc();
         let body = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":64},"dry_run":false}"#;
