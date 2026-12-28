@@ -697,6 +697,25 @@ mod tests {
         assert_eq!(reached, vec!["\"m1\"".to_owned(), "\"m2\"".to_owned()]);
     }
 
+    #[test]
+    fn traverse_is_deterministic_and_returns_shortest_paths() {
+        let s = fixture();
+        let a = traverse(&s, "Conversation", &Json::str("conv-1"), MAX_TRAVERSAL_DEPTH, None).unwrap();
+        let b = traverse(&s, "Conversation", &Json::str("conv-1"), MAX_TRAVERSAL_DEPTH, None).unwrap();
+        assert_eq!(a, b, "same store and inputs give identical paths");
+        // every reached node is reported exactly once, at its minimal depth, never the start.
+        let mut seen = BTreeSet::new();
+        for p in &a {
+            let last = p.nodes.last().unwrap().clone();
+            assert_ne!(last, ("Conversation".to_owned(), Json::str("conv-1")));
+            assert!(seen.insert((last.0, last.1.to_text())), "node reported twice");
+            assert_eq!(p.nodes.len(), p.depth + 1);
+            assert_eq!(p.links.len(), p.depth);
+        }
+        let m1 = a.iter().find(|p| p.nodes.last() == Some(&("Message".to_owned(), Json::str("m1")))).unwrap();
+        assert_eq!(m1.depth, 1);
+    }
+
     fn value(result: &MetricResult) -> &Json {
         assert_eq!(result.groups.len(), 1);
         &result.groups[0].value
