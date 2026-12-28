@@ -421,4 +421,15 @@ mod tests {
         let wrong = text.replace("aether.ontology.lineage/1", "x/1");
         assert!(LineageGraph::from_json(&r, &Json::parse(&wrong).unwrap()).is_err());
     }
+
+    #[test]
+    fn impact_and_provenance_survive_round_trip() {
+        let r = reg();
+        let g = domain_lineage(&r, 5).unwrap();
+        let back = LineageGraph::from_json(&r, &Json::parse(&g.to_json().to_text()).unwrap()).unwrap();
+        let n = NodeRef::field("Message", "delivered_at");
+        assert_eq!(back.impact(&n), g.impact(&n));
+        assert_eq!(back.provenance(&n), g.provenance(&n));
+        assert_eq!(back.node_count(), g.node_count());
+    }
 }

@@ -623,6 +623,28 @@ mod tests {
     }
 
     #[test]
+    fn search_combines_filters_and_handles_paging_edges() {
+        let s = fixture();
+        let both = search(
+            &s,
+            "Message",
+            &[
+                not_null("delivered_at"),
+                MetricFilter { property: "delivery_latency_ms".to_owned(), op: FilterOp::Gte, value: Json::int(80) },
+            ],
+            None,
+            0,
+        )
+        .unwrap();
+        assert_eq!(ids(&both, "message_id"), vec!["m2", "m3"]);
+        let none = search(&s, "Message", &[not_null("delivered_at"), eq("status", Json::str("failed"))], None, 0).unwrap();
+        assert!(none.is_empty());
+        assert!(search(&s, "Message", &[], None, 100).unwrap().is_empty());
+        let huge = search(&s, "Message", &[], Some(usize::MAX), 0).unwrap();
+        assert_eq!(huge.len(), 4);
+    }
+
+    #[test]
     fn neighbors_respect_direction_and_link_type() {
         let s = fixture();
         let out = neighbors(&s, "Identity", &Json::str("id-1"), Some("owns"), Direction::Outgoing).unwrap();
@@ -695,6 +717,25 @@ mod tests {
         let mut reached: Vec<String> = from_relay.iter().map(|p| p.nodes.last().unwrap().1.to_text()).collect();
         reached.sort();
         assert_eq!(reached, vec!["\"m1\"".to_owned(), "\"m2\"".to_owned()]);
+    }
+
+    #[test]
+    fn traverse_is_deterministic_and_returns_shortest_paths() {
+        let s = fixture();
+        let a = traverse(&s, "Conversation", &Json::str("conv-1"), MAX_TRAVERSAL_DEPTH, None).unwrap();
+        let b = traverse(&s, "Conversation", &Json::str("conv-1"), MAX_TRAVERSAL_DEPTH, None).unwrap();
+        assert_eq!(a, b, "same store and inputs give identical paths");
+        // every reached node is reported exactly once, at its minimal depth, never the start.
+        let mut seen = BTreeSet::new();
+        for p in &a {
+            let last = p.nodes.last().unwrap().clone();
+            assert_ne!(last, ("Conversation".to_owned(), Json::str("conv-1")));
+            assert!(seen.insert((last.0, last.1.to_text())), "node reported twice");
+            assert_eq!(p.nodes.len(), p.depth + 1);
+            assert_eq!(p.links.len(), p.depth);
+        }
+        let m1 = a.iter().find(|p| p.nodes.last() == Some(&("Message".to_owned(), Json::str("m1")))).unwrap();
+        assert_eq!(m1.depth, 1);
     }
 
     fn value(result: &MetricResult) -> &Json {
