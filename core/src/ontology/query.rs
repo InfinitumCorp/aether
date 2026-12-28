@@ -829,4 +829,51 @@ mod tests {
         assert!(text.contains("\"metric\":\"delivered_ratio\""));
         assert!(Json::parse(&text).is_ok());
     }
+
+    #[test]
+    fn aggregation_refuses_sensitive_group_by_and_deprecated_metrics() {
+        use crate::ontology::registry::{ObjectType, OntologyRegistry, PropertyDef};
+        let prop = |name: &str, sensitive: bool| PropertyDef {
+            name: name.to_owned(),
+            kind: PropertyType::String,
+            required: name == "id",
+            sensitive,
+            allowed: Vec::new(),
+            description: String::new(),
+        };
+        let mut reg = OntologyRegistry::new();
+        reg.register_object_type(
+            ObjectType {
+                name: "Thing".to_owned(),
+                primary_key: "id".to_owned(),
+                properties: vec![prop("id", false), prop("owner_label", true), prop("kind", false)],
+                version: 1,
+                tags: Vec::new(),
+                deprecated: false,
+                description: String::new(),
+            },
+            1_000,
+            "initial",
+        )
+        .unwrap();
+        let metric = |name: &str, deprecated: bool| MetricDef {
+            name: name.to_owned(),
+            object_type: "Thing".to_owned(),
+            kind: MetricKind::Count,
+            property: None,
+            numerator: None,
+            denominator: None,
+            filter: None,
+            unit: String::new(),
+            description: String::new(),
+            version: 1,
+            deprecated,
+        };
+        reg.register_metric(metric("things_total", false), 1_000, "initial").unwrap();
+        reg.register_metric(metric("things_old", true), 1_000, "initial").unwrap();
+        let s = OntologyStore::new(reg);
+        assert!(aggregate(&s, "things_total", Some("owner_label"), &[]).is_err());
+        assert!(aggregate(&s, "things_total", Some("kind"), &[]).is_ok());
+        assert!(aggregate(&s, "things_old", None, &[]).is_err());
+    }
 }
