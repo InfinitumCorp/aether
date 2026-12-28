@@ -490,6 +490,17 @@ mod tests {
     }
 
     #[test]
+    fn http_method_checked_before_tool_and_paths_are_not_normalised() {
+        let (mut s, t) = svc();
+        let a = alice();
+        assert_eq!(s.handle_http(&a, "GET", "/ontology/tools/zzz", "", t).0, 405);
+        assert_eq!(s.handle_http(&a, "DELETE", "/ontology/tools/ontology_describe", "", t).0, 405);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe?x=1", "{}", t).0, 404);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/", "{}", t).0, 404);
+        assert_eq!(s.handle_http(&a, "get", "/ontology/tools", "", t).0, 404);
+    }
+
+    #[test]
     fn rejected_requests_never_touch_the_audit_log() {
         let (mut s, t) = svc();
         let before = s.engine.audit_log().len();
@@ -572,6 +583,79 @@ mod tests {
     }
 
     #[test]
+    fn http_body_limit_boundary_and_non_object_bodies() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let pad = " ".repeat(64 * 1024 - 2);
+        let at_limit = format!("{{{pad}}}");
+        assert_eq!(at_limit.len(), 64 * 1024);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", &at_limit, t).0, 200);
+        let over = format!("{at_limit} ");
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", &over, t).0, 413);
+        for body in ["[1,2]", "42", "\"x\"", "null"] {
+            assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", body, t).0, 400, "body {body}");
+        }
+    }
+
+    #[test]
+    fn http_whitespace_body_is_empty_args_and_empty_tool_name_is_rejected() {
+        let (mut s, t) = svc();
+        let a = alice();
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", " \n\t ", t).0, 200);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/", "{}", t).0, 404);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools", "{}", t).0, 404);
+        assert_eq!(s.handle_http(&a, "GET", "/ontology/tools/", "", t).0, 405);
+    }
+
+    #[test]
+    fn http_routes_are_exact_and_multibyte_bodies_count_bytes() {
+        let (mut s, t) = svc();
+        let a = alice();
+        for path in ["/ontology/tools?x=1", "/ontology/tools/", "/ontology", "/Ontology/tools", "/ontology/tools/../tools"] {
+            let (code, _) = s.handle_http(&a, "GET", path, "", t);
+            assert!(code == 404 || code == 405, "path {path} gave {code}");
+        }
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools", "{}", t).0, 404);
+        // 3-byte chars: 22000 chars = 66000 bytes > 64 KiB although char count is below the cap.
+        let big = format!("{{\"q\":\"{}\"}}", "\u{20ac}".repeat(22000));
+        assert!(big.chars().count() < 64 * 1024 && big.len() > 64 * 1024);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", &big, t).0, 413);
+    }
+
+    #[test]
+    fn numeric_arguments_out_of_range_are_rejected_not_clamped() {
+        let (mut s, t) = svc();
+        let a = alice();
+        for bad_arg in [r#""limit":-1"#, r#""limit":"5""#, r#""offset":-3"#, r#""limit":1.5"#] {
+            let body = format!(r#"{{"type":"Device",{bad_arg}}}"#);
+            let r = s.call(&a, "ontology_search", &args(&body), t);
+            assert_eq!(r.get("ok"), Some(&Json::Bool(false)), "arg {bad_arg} must be rejected");
+        }
+        let r = s.call(&a, "ontology_search", &args(r#"{"type":"Device","limit":null}"#), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(true)));
+    }
+
+    #[test]
+    fn malformed_neighbors_and_traverse_arguments_are_rejected() {
+        let (mut s, t) = svc();
+        let a = alice();
+        for (tool, body) in [
+            ("ontology_neighbors", r#"{"type":"Conversation","id":"c1","direction":"sideways"}"#),
+            ("ontology_neighbors", r#"{"type":"Conversation"}"#),
+            ("ontology_neighbors", r#"{"id":"c1"}"#),
+            ("ontology_traverse", r#"{"type":"Identity","id":"alice","link_types":"owns"}"#),
+            ("ontology_traverse", r#"{"type":"Identity","id":"alice","link_types":[5]}"#),
+            ("ontology_traverse", r#"{"type":"Identity","id":"alice","max_depth":-1}"#),
+            ("ontology_traverse", r#"{"type":"Identity"}"#),
+        ] {
+            let r = s.call(&a, tool, &args(body), t);
+            assert_eq!(r.get("ok"), Some(&Json::Bool(false)), "{tool} {body} must be rejected");
+        }
+        let r = s.call(&a, "ontology_traverse", &args(r#"{"type":"Identity","id":"alice","link_types":null}"#), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(true)));
+    }
+
+    #[test]
     fn corrupt_or_audit_tampered_files_are_refused() {
         let (mut s, t) = svc();
         let body = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":64},"dry_run":false}"#;
@@ -585,5 +669,19 @@ mod tests {
         let parsed = Json::parse(&forged);
         assert!(parsed.is_err() || OntologyService::from_json(&parsed.unwrap()).is_err(), "forged audit entry must not load");
         assert!(Json::parse(&text[..text.len() / 2]).is_err());
+    }
+
+    #[test]
+    fn every_advertised_tool_dispatches_and_unknown_tool_is_rejected() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let r = s.call(&a, "ontology_nope", &args("{}"), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        let unknown_msg = r.to_text();
+        for name in TOOLS {
+            let r = s.call(&a, name, &args("{}"), t);
+            assert!(r.get("ok").is_some(), "{name} must return an ok field");
+            assert_ne!(r.to_text(), unknown_msg, "{name} must not hit the unknown-tool path");
+        }
     }
 }

@@ -720,6 +720,16 @@ mod tests {
     }
 
     #[test]
+    fn traverse_rejects_unknown_start_type_and_empty_link_filter_reaches_nothing() {
+        let s = fixture();
+        assert!(traverse(&s, "NoSuchType", &Json::str("x"), 1, None).is_err());
+        let none = traverse(&s, "Conversation", &Json::str("conv-1"), 3, Some(&[])).unwrap();
+        assert!(none.is_empty(), "an empty allow-list follows no links");
+        // the depth bound itself is accepted.
+        assert!(traverse(&s, "Conversation", &Json::str("conv-1"), MAX_TRAVERSAL_DEPTH, None).is_ok());
+    }
+
+    #[test]
     fn traverse_is_deterministic_and_returns_shortest_paths() {
         let s = fixture();
         let a = traverse(&s, "Conversation", &Json::str("conv-1"), MAX_TRAVERSAL_DEPTH, None).unwrap();
