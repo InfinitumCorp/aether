@@ -598,6 +598,16 @@ mod tests {
     }
 
     #[test]
+    fn http_whitespace_body_is_empty_args_and_empty_tool_name_is_rejected() {
+        let (mut s, t) = svc();
+        let a = alice();
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/ontology_describe", " \n\t ", t).0, 200);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools/", "{}", t).0, 404);
+        assert_eq!(s.handle_http(&a, "POST", "/ontology/tools", "{}", t).0, 404);
+        assert_eq!(s.handle_http(&a, "GET", "/ontology/tools/", "", t).0, 405);
+    }
+
+    #[test]
     fn http_routes_are_exact_and_multibyte_bodies_count_bytes() {
         let (mut s, t) = svc();
         let a = alice();
