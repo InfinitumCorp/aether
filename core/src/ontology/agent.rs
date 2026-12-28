@@ -684,4 +684,14 @@ mod tests {
             assert_ne!(r.to_text(), unknown_msg, "{name} must not hit the unknown-tool path");
         }
     }
+
+    #[test]
+    fn unknown_metric_and_object_type_yield_json_errors() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let r = s.call(&a, "ontology_metric", &args(r#"{"metric":"no_such_metric"}"#), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        let r = s.call(&a, "ontology_search", &args(r#"{"object_type":"NoSuchType"}"#), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+    }
 }
