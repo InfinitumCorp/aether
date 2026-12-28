@@ -316,7 +316,13 @@ impl OntologyStore {
     pub fn save_file(&self, path: &str) -> Result<(), AetherError> {
         let text = self.to_json().to_text();
         let tmp = format!("{path}.tmp");
-        std::fs::write(&tmp, text.as_bytes()).map_err(AetherError::vault)?;
+        {
+            use std::io::Write;
+            let mut f = std::fs::File::create(&tmp).map_err(AetherError::vault)?;
+            f.write_all(text.as_bytes()).map_err(AetherError::vault)?;
+            // Flush to disk before the rename so a power loss cannot publish an empty file.
+            f.sync_all().map_err(AetherError::vault)?;
+        }
         std::fs::rename(&tmp, path).map_err(AetherError::vault)?;
         Ok(())
     }
@@ -569,5 +575,22 @@ mod tests {
         assert_eq!(restored.to_json().to_text(), s.to_json().to_text());
         assert_eq!(restored.links_from("Identity_owns_Device", &Json::str("i1")).len(), 1);
         assert!(OntologyStore::load_file(&format!("{path}.missing")).is_err());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn save_overwrites_atomically_and_corrupt_file_is_refused() {
+        let mut s = fixture();
+        s.put_object("Identity", props(&[("id", Json::str("i1")), ("fingerprint", Json::str("fp"))]), 10).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ontology.json");
+        let path = path.to_str().unwrap();
+        s.save_file(path).unwrap();
+        s.put_object("Identity", props(&[("id", Json::str("i2")), ("fingerprint", Json::str("fp2"))]), 11).unwrap();
+        s.save_file(path).unwrap();
+        assert!(!std::path::Path::new(&format!("{path}.tmp")).exists());
+        assert_eq!(OntologyStore::load_file(path).unwrap().object_count(), 2);
+        std::fs::write(path, b"{\"truncated\":").unwrap();
+        assert!(OntologyStore::load_file(path).is_err());
     }
 }
