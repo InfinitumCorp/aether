@@ -778,4 +778,13 @@ mod tests {
         assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
         assert_eq!(s.store.get_object("Device", &Json::str("d1")).unwrap().get("revoked"), Some(&Json::Bool(false)));
     }
+    #[test]
+    fn http_policy_denial_for_non_owner_revoke_is_403_and_changes_nothing() {
+        let (mut s, t) = svc();
+        let mallory = Principal::new("mallory", &["member"], &[("identity_id", "mallory")]);
+        let live = r#"{"action":"revoke_device","target_id":"d1","params":{},"dry_run":false}"#;
+        let (code, _) = s.handle_http(&mallory, "POST", "/ontology/tools/ontology_action", live, t + 1);
+        assert_eq!(code, 403);
+        assert_eq!(s.store.get_object("Device", &Json::str("d1")).unwrap().get("revoked"), Some(&Json::Bool(false)));
+    }
 }
