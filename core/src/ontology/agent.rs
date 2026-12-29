@@ -759,4 +759,14 @@ mod tests {
         assert_eq!(s.call(&a, "ontology_action", &args(&live), t + 5).get("ok"), Some(&Json::Bool(true)));
         assert_eq!(s.store.get_object("Message", &Json::str("m1")).unwrap().get("status"), Some(&Json::str("read")));
     }
+    #[test]
+    fn send_message_to_unknown_conversation_fails_without_writes() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let bad = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"nope","size_bytes":8},"dry_run":false}"#;
+        let r = s.call(&a, "ontology_action", &args(bad), t + 1);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.objects_of("Message").len(), 0);
+        assert!(s.engine.audit_log().len() <= 1, "a failed action records at most one audit entry");
+    }
 }
