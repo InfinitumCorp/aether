@@ -694,4 +694,21 @@ mod tests {
         let r = s.call(&a, "ontology_search", &args(r#"{"object_type":"NoSuchType"}"#), t);
         assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
     }
+
+    #[test]
+    fn search_limit_and_offset_paginate_through_agent_surface() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let all = s.call(&a, "ontology_search", &args(r#"{"type":"Device"}"#), t);
+        assert_eq!(all.get("ok"), Some(&Json::Bool(true)));
+        let n = match all.get("objects") {
+            Some(Json::Arr(v)) => v.len(),
+            _ => panic!("objects missing"),
+        };
+        assert_eq!(n, 1);
+        let past = s.call(&a, "ontology_search", &args(r#"{"type":"Device","offset":1}"#), t);
+        assert_eq!(past.get("objects"), Some(&Json::Arr(Vec::new())));
+        let zero = s.call(&a, "ontology_search", &args(r#"{"type":"Device","limit":0}"#), t);
+        assert_eq!(zero.get("objects"), Some(&Json::Arr(Vec::new())));
+    }
 }
