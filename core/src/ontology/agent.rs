@@ -788,6 +788,15 @@ mod tests {
         assert_eq!(s.store.get_object("Device", &Json::str("d1")).unwrap().get("revoked"), Some(&Json::Bool(false)));
     }
     #[test]
+    fn non_boolean_dry_run_is_rejected_and_writes_nothing() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let bad = r#"{"action":"send_message","target_id":"m9","params":{"conversation_id":"c1","size_bytes":8},"dry_run":"false"}"#;
+        let r = s.call(&a, "ontology_action", &args(bad), t + 1);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.objects_of("Message").len(), 0);
+    }
+    #[test]
     fn send_message_dry_run_creates_no_message_but_commit_does() {
         let (mut s, t) = svc();
         let a = alice();
