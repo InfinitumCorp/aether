@@ -937,6 +937,19 @@ mod tests {
     }
 
     #[test]
+    fn links_for_and_metrics_for_cover_both_endpoints_and_unknown_types() {
+        let mut reg = OntologyRegistry::new();
+        reg.register_object_type(identity_type(), 0, "").unwrap();
+        reg.register_object_type(device_type(1), 0, "").unwrap();
+        reg.register_link_type(owns_link(1), 0, "").unwrap();
+        assert_eq!(reg.links_for("Identity").len(), 1, "source end");
+        assert_eq!(reg.links_for("Device").len(), 1, "target end");
+        assert!(reg.links_for("Nope").is_empty());
+        assert!(reg.metrics_for("Device").is_empty());
+        assert!(reg.metrics_for("Nope").is_empty());
+    }
+
+    #[test]
     fn rejects_invalid_object_definitions() {
         let mut reg = OntologyRegistry::new();
         let mut no_pk = device_type(1);

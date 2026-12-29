@@ -666,6 +666,24 @@ mod tests {
     }
 
     #[test]
+    fn neighbors_with_unmatched_link_filter_or_wrong_side_is_empty_and_sorted() {
+        let s = fixture();
+        // A link filter naming no link type touching the object yields nothing.
+        let none = neighbors(&s, "Message", &Json::str("m1"), Some("owns"), Direction::Both).unwrap();
+        assert!(none.is_empty());
+        let unknown = neighbors(&s, "Message", &Json::str("m1"), Some("no_such_link"), Direction::Both).unwrap();
+        assert!(unknown.is_empty());
+        // Results are ordered by (link type, object type, id).
+        let all = neighbors(&s, "Message", &Json::str("m1"), None, Direction::Both).unwrap();
+        let keys: Vec<(String, String)> = all.iter().map(|n| (n.link_type.clone(), n.object_type.clone())).collect();
+        let mut sorted = keys.clone();
+        sorted.sort();
+        assert_eq!(keys, sorted);
+        // Repeated calls are deterministic.
+        assert_eq!(all, neighbors(&s, "Message", &Json::str("m1"), None, Direction::Both).unwrap());
+    }
+
+    #[test]
     fn traverse_finds_multihop_paths_with_depth_and_link_limits() {
         let s = fixture();
         let paths = traverse(&s, "Conversation", &Json::str("conv-1"), 2, None).unwrap();
@@ -727,6 +745,21 @@ mod tests {
         assert!(none.is_empty(), "an empty allow-list follows no links");
         // the depth bound itself is accepted.
         assert!(traverse(&s, "Conversation", &Json::str("conv-1"), MAX_TRAVERSAL_DEPTH, None).is_ok());
+    }
+
+    #[test]
+    fn traverse_depth_zero_reaches_nothing_but_still_validates_start() {
+        let s = fixture();
+        let none = traverse(&s, "Conversation", &Json::str("conv-1"), 0, None).unwrap();
+        assert!(none.is_empty(), "zero hops reaches no other object");
+        assert!(traverse(&s, "Conversation", &Json::str("absent"), 0, None).is_err());
+    }
+
+    #[test]
+    fn traverse_rejects_unregistered_link_filter_and_missing_start() {
+        let s = fixture();
+        assert!(traverse(&s, "Conversation", &Json::str("conv-1"), 2, Some(&["no_such_link"])).is_err());
+        assert!(traverse(&s, "Conversation", &Json::str("absent"), 2, None).is_err());
     }
 
     #[test]
@@ -821,5 +854,52 @@ mod tests {
         let text = result.to_json().to_text();
         assert!(text.contains("\"metric\":\"delivered_ratio\""));
         assert!(Json::parse(&text).is_ok());
+    }
+
+    #[test]
+    fn aggregation_refuses_sensitive_group_by_and_deprecated_metrics() {
+        use crate::ontology::registry::{ObjectType, OntologyRegistry, PropertyDef};
+        let prop = |name: &str, sensitive: bool| PropertyDef {
+            name: name.to_owned(),
+            kind: PropertyType::String,
+            required: name == "id",
+            sensitive,
+            allowed: Vec::new(),
+            description: String::new(),
+        };
+        let mut reg = OntologyRegistry::new();
+        reg.register_object_type(
+            ObjectType {
+                name: "Thing".to_owned(),
+                primary_key: "id".to_owned(),
+                properties: vec![prop("id", false), prop("owner_label", true), prop("kind", false)],
+                version: 1,
+                tags: Vec::new(),
+                deprecated: false,
+                description: String::new(),
+            },
+            1_000,
+            "initial",
+        )
+        .unwrap();
+        let metric = |name: &str, deprecated: bool| MetricDef {
+            name: name.to_owned(),
+            object_type: "Thing".to_owned(),
+            kind: MetricKind::Count,
+            property: None,
+            numerator: None,
+            denominator: None,
+            filter: None,
+            unit: String::new(),
+            description: String::new(),
+            version: 1,
+            deprecated,
+        };
+        reg.register_metric(metric("things_total", false), 1_000, "initial").unwrap();
+        reg.register_metric(metric("things_old", true), 1_000, "initial").unwrap();
+        let s = OntologyStore::new(reg);
+        assert!(aggregate(&s, "things_total", Some("owner_label"), &[]).is_err());
+        assert!(aggregate(&s, "things_total", Some("kind"), &[]).is_ok());
+        assert!(aggregate(&s, "things_old", None, &[]).is_err());
     }
 }

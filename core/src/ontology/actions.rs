@@ -867,6 +867,28 @@ mod tests {
     }
 
     #[test]
+    fn restore_audit_rejects_non_empty_engine_and_malformed_entries() {
+        let (mut s, mut e, t) = world();
+        send(&mut e, &mut s, &alice(), "m1", t + 1, false).unwrap();
+        let doc = e.audit_to_json();
+        // Restoring over an existing log is refused and leaves it untouched.
+        let before = e.audit_to_json().to_text();
+        assert!(e.restore_audit(&doc).is_err());
+        assert_eq!(e.audit_to_json().to_text(), before);
+        // Non-array, bad hex and missing fields are refused.
+        assert!(ActionEngine::new().restore_audit(&Json::str("x")).is_err());
+        let text = doc.to_text();
+        let bad_hex = text.replacen("\"hash\":\"", "\"hash\":\"zz", 1);
+        assert!(ActionEngine::new().restore_audit(&Json::parse(&bad_hex).unwrap()).is_err());
+        let missing = text.replacen("\"actor\"", "\"actr\"", 1);
+        assert!(ActionEngine::new().restore_audit(&Json::parse(&missing).unwrap()).is_err());
+        // An empty log restores to an empty log.
+        let mut empty = ActionEngine::new();
+        empty.restore_audit(&Json::Arr(vec![])).unwrap();
+        assert!(empty.audit_log().is_empty());
+    }
+
+    #[test]
     fn audit_log_is_hash_chained_and_tamper_evident() {
         let (mut s, mut e, t) = world();
         send(&mut e, &mut s, &alice(), "m1", t + 1, false).unwrap();
@@ -1001,5 +1023,28 @@ mod tests {
         assert_eq!(d.get("revoked"), Some(&Json::Bool(false)));
         assert!(e.execute(&mut s, &alice(), "revoke_device", &Json::str("d1"), &none, t + 2, false).is_ok());
         assert!(e.verify_audit().is_ok());
+    }
+
+    #[test]
+    fn restore_audit_round_trips_and_rejects_tampering_and_non_empty_log() {
+        let (mut s, mut e, t) = world();
+        send(&mut e, &mut s, &alice(), "m1", t + 1, false).unwrap();
+        let exported = e.audit_to_json();
+        let head = e.verify_audit().unwrap();
+
+        let mut fresh = ActionEngine::with_domain(&s).unwrap();
+        fresh.restore_audit(&exported).unwrap();
+        assert_eq!(fresh.verify_audit().unwrap(), head);
+        assert_eq!(fresh.audit_log().len(), e.audit_log().len());
+
+        // restoring into a non-empty log is refused
+        assert!(fresh.restore_audit(&exported).is_err());
+
+        // a tampered entry fails hash-chain verification
+        let tampered = exported.to_text().replacen("alice", "mallory", 1);
+        let tampered = Json::parse(&tampered).unwrap();
+        let mut other = ActionEngine::with_domain(&s).unwrap();
+        assert!(other.restore_audit(&tampered).is_err());
+        assert!(other.audit_log().is_empty());
     }
 }

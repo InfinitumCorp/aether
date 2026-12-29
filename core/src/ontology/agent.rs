@@ -684,4 +684,89 @@ mod tests {
             assert_ne!(r.to_text(), unknown_msg, "{name} must not hit the unknown-tool path");
         }
     }
+
+    #[test]
+    fn unknown_metric_and_object_type_yield_json_errors() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let r = s.call(&a, "ontology_metric", &args(r#"{"metric":"no_such_metric"}"#), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        let r = s.call(&a, "ontology_search", &args(r#"{"object_type":"NoSuchType"}"#), t);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+    }
+
+    #[test]
+    fn search_limit_and_offset_paginate_through_agent_surface() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let all = s.call(&a, "ontology_search", &args(r#"{"type":"Device"}"#), t);
+        assert_eq!(all.get("ok"), Some(&Json::Bool(true)));
+        let n = match all.get("objects") {
+            Some(Json::Arr(v)) => v.len(),
+            _ => panic!("objects missing"),
+        };
+        assert_eq!(n, 1);
+        let past = s.call(&a, "ontology_search", &args(r#"{"type":"Device","offset":1}"#), t);
+        assert_eq!(past.get("objects"), Some(&Json::Arr(Vec::new())));
+        let zero = s.call(&a, "ontology_search", &args(r#"{"type":"Device","limit":0}"#), t);
+        assert_eq!(zero.get("objects"), Some(&Json::Arr(Vec::new())));
+    }
+
+    #[test]
+    fn committed_message_survives_file_round_trip_and_audit_chain_continues() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let body = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":64},"dry_run":false}"#;
+        assert_eq!(s.call(&a, "ontology_action", &args(body), t + 1).get("ok"), Some(&Json::Bool(true)));
+        let dir = std::env::temp_dir().join(format!("aether-onto-rt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("svc.json");
+        s.save_to_file(&path).unwrap();
+        let mut back = OntologyService::load_from_file(&path).unwrap();
+        assert_eq!(back.store.objects_of("Message").len(), 1);
+        let body2 = body.replace("m1", "m2");
+        assert_eq!(back.call(&a, "ontology_action", &args(&body2), t + 2).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(back.store.objects_of("Message").len(), 2);
+        assert_eq!(back.engine.audit_log().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn revoke_device_dry_run_then_commit_through_agent_surface() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let dry = r#"{"action":"revoke_device","target_id":"d1","params":{},"dry_run":true}"#;
+        assert_eq!(s.call(&a, "ontology_action", &args(dry), t + 1).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.engine.audit_log().len(), 1);
+        let live = dry.replace("true", "false");
+        assert_eq!(s.call(&a, "ontology_action", &args(&live), t + 2).get("ok"), Some(&Json::Bool(true)));
+        let again = s.call(&a, "ontology_action", &args(&live), t + 3);
+        assert_eq!(again.get("ok"), Some(&Json::Bool(false)));
+    }
+    #[test]
+    fn mark_read_through_agent_surface_requires_delivered_then_commits() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let send = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":8},"dry_run":false}"#;
+        assert_eq!(s.call(&a, "ontology_action", &args(send), t + 1).get("ok"), Some(&Json::Bool(true)));
+        let dry = r#"{"action":"mark_read","target_id":"m1","params":{},"dry_run":true}"#;
+        let live = dry.replace("true", "false");
+        assert_eq!(s.call(&a, "ontology_action", &args(&live), t + 2).get("ok"), Some(&Json::Bool(false)), "sent is not delivered");
+        let mut p = s.store.get_object("Message", &Json::str("m1")).unwrap().properties.clone();
+        p.insert("status".to_owned(), Json::str("delivered"));
+        s.store.put_object("Message", p, t + 3).unwrap();
+        assert_eq!(s.call(&a, "ontology_action", &args(dry), t + 4).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.store.get_object("Message", &Json::str("m1")).unwrap().get("status"), Some(&Json::str("delivered")));
+        assert_eq!(s.call(&a, "ontology_action", &args(&live), t + 5).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.store.get_object("Message", &Json::str("m1")).unwrap().get("status"), Some(&Json::str("read")));
+    }
+    #[test]
+    fn send_message_to_unknown_conversation_fails_without_writes() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let bad = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"nope","size_bytes":8},"dry_run":false}"#;
+        let r = s.call(&a, "ontology_action", &args(bad), t + 1);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.objects_of("Message").len(), 0);
+        assert!(s.engine.audit_log().len() <= 1, "a failed action records at most one audit entry");
+    }
 }
