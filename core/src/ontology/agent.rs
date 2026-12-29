@@ -711,4 +711,23 @@ mod tests {
         let zero = s.call(&a, "ontology_search", &args(r#"{"type":"Device","limit":0}"#), t);
         assert_eq!(zero.get("objects"), Some(&Json::Arr(Vec::new())));
     }
+
+    #[test]
+    fn committed_message_survives_file_round_trip_and_audit_chain_continues() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let body = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":64},"dry_run":false}"#;
+        assert_eq!(s.call(&a, "ontology_action", &args(body), t + 1).get("ok"), Some(&Json::Bool(true)));
+        let dir = std::env::temp_dir().join(format!("aether-onto-rt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("svc.json");
+        s.save_to_file(&path).unwrap();
+        let mut back = OntologyService::load_from_file(&path).unwrap();
+        assert_eq!(back.store.objects_of("Message").len(), 1);
+        let body2 = body.replace("m1", "m2");
+        assert_eq!(back.call(&a, "ontology_action", &args(&body2), t + 2).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(back.store.objects_of("Message").len(), 2);
+        assert_eq!(back.engine.audit_log().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
