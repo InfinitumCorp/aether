@@ -769,4 +769,13 @@ mod tests {
         assert_eq!(s.store.objects_of("Message").len(), 0);
         assert!(s.engine.audit_log().len() <= 1, "a failed action records at most one audit entry");
     }
+    #[test]
+    fn revoke_device_by_non_owner_is_denied_and_device_stays_active() {
+        let (mut s, t) = svc();
+        let mallory = Principal::new("mallory", &["member"], &[("identity_id", "mallory")]);
+        let live = r#"{"action":"revoke_device","target_id":"d1","params":{},"dry_run":false}"#;
+        let r = s.call(&mallory, "ontology_action", &args(live), t + 1);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.get_object("Device", &Json::str("d1")).unwrap().get("revoked"), Some(&Json::Bool(false)));
+    }
 }
