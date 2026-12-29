@@ -769,4 +769,54 @@ mod tests {
         assert_eq!(s.store.objects_of("Message").len(), 0);
         assert!(s.engine.audit_log().len() <= 1, "a failed action records at most one audit entry");
     }
+    #[test]
+    fn revoke_device_by_non_owner_is_denied_and_device_stays_active() {
+        let (mut s, t) = svc();
+        let mallory = Principal::new("mallory", &["member"], &[("identity_id", "mallory")]);
+        let live = r#"{"action":"revoke_device","target_id":"d1","params":{},"dry_run":false}"#;
+        let r = s.call(&mallory, "ontology_action", &args(live), t + 1);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.get_object("Device", &Json::str("d1")).unwrap().get("revoked"), Some(&Json::Bool(false)));
+    }
+    #[test]
+    fn http_policy_denial_for_non_owner_revoke_is_403_and_changes_nothing() {
+        let (mut s, t) = svc();
+        let mallory = Principal::new("mallory", &["member"], &[("identity_id", "mallory")]);
+        let live = r#"{"action":"revoke_device","target_id":"d1","params":{},"dry_run":false}"#;
+        let (code, _) = s.handle_http(&mallory, "POST", "/ontology/tools/ontology_action", live, t + 1);
+        assert_eq!(code, 403);
+        assert_eq!(s.store.get_object("Device", &Json::str("d1")).unwrap().get("revoked"), Some(&Json::Bool(false)));
+    }
+    #[test]
+    fn non_boolean_dry_run_is_rejected_and_writes_nothing() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let bad = r#"{"action":"send_message","target_id":"m9","params":{"conversation_id":"c1","size_bytes":8},"dry_run":"false"}"#;
+        let r = s.call(&a, "ontology_action", &args(bad), t + 1);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.objects_of("Message").len(), 0);
+    }
+    #[test]
+    fn send_message_dry_run_creates_no_message_but_commit_does() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let dry = r#"{"action":"send_message","target_id":"m7","params":{"conversation_id":"c1","size_bytes":8},"dry_run":true}"#;
+        assert_eq!(s.call(&a, "ontology_action", &args(dry), t + 1).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.store.objects_of("Message").len(), 0, "dry run must not write");
+        let live = dry.replace("true", "false");
+        assert_eq!(s.call(&a, "ontology_action", &args(&live), t + 2).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.store.objects_of("Message").len(), 1);
+    }
+    #[test]
+    fn duplicate_send_message_id_is_rejected_and_keeps_original() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let first = r#"{"action":"send_message","target_id":"m5","params":{"conversation_id":"c1","size_bytes":8},"dry_run":false}"#;
+        assert_eq!(s.call(&a, "ontology_action", &args(first), t + 1).get("ok"), Some(&Json::Bool(true)));
+        let second = first.replace("\"size_bytes\":8", "\"size_bytes\":99");
+        let r = s.call(&a, "ontology_action", &args(&second), t + 2);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.objects_of("Message").len(), 1);
+        assert_eq!(s.store.get_object("Message", &Json::str("m5")).unwrap().get("size_bytes"), Some(&Json::int(8)));
+    }
 }
