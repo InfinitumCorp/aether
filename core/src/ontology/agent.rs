@@ -742,4 +742,21 @@ mod tests {
         let again = s.call(&a, "ontology_action", &args(&live), t + 3);
         assert_eq!(again.get("ok"), Some(&Json::Bool(false)));
     }
+    #[test]
+    fn mark_read_through_agent_surface_requires_delivered_then_commits() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let send = r#"{"action":"send_message","target_id":"m1","params":{"conversation_id":"c1","size_bytes":8},"dry_run":false}"#;
+        assert_eq!(s.call(&a, "ontology_action", &args(send), t + 1).get("ok"), Some(&Json::Bool(true)));
+        let dry = r#"{"action":"mark_read","target_id":"m1","params":{},"dry_run":true}"#;
+        let live = dry.replace("true", "false");
+        assert_eq!(s.call(&a, "ontology_action", &args(&live), t + 2).get("ok"), Some(&Json::Bool(false)), "sent is not delivered");
+        let mut p = s.store.get_object("Message", &Json::str("m1")).unwrap().properties.clone();
+        p.insert("status".to_owned(), Json::str("delivered"));
+        s.store.put_object("Message", p, t + 3).unwrap();
+        assert_eq!(s.call(&a, "ontology_action", &args(dry), t + 4).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.store.get_object("Message", &Json::str("m1")).unwrap().get("status"), Some(&Json::str("delivered")));
+        assert_eq!(s.call(&a, "ontology_action", &args(&live), t + 5).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.store.get_object("Message", &Json::str("m1")).unwrap().get("status"), Some(&Json::str("read")));
+    }
 }
