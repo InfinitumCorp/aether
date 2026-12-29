@@ -730,4 +730,16 @@ mod tests {
         assert_eq!(back.engine.audit_log().len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
+    #[test]
+    fn revoke_device_dry_run_then_commit_through_agent_surface() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let dry = r#"{"action":"revoke_device","target_id":"d1","params":{},"dry_run":true}"#;
+        assert_eq!(s.call(&a, "ontology_action", &args(dry), t + 1).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.engine.audit_log().len(), 1);
+        let live = dry.replace("true", "false");
+        assert_eq!(s.call(&a, "ontology_action", &args(&live), t + 2).get("ok"), Some(&Json::Bool(true)));
+        let again = s.call(&a, "ontology_action", &args(&live), t + 3);
+        assert_eq!(again.get("ok"), Some(&Json::Bool(false)));
+    }
 }
