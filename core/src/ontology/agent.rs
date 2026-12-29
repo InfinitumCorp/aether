@@ -787,4 +787,15 @@ mod tests {
         assert_eq!(code, 403);
         assert_eq!(s.store.get_object("Device", &Json::str("d1")).unwrap().get("revoked"), Some(&Json::Bool(false)));
     }
+    #[test]
+    fn send_message_dry_run_creates_no_message_but_commit_does() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let dry = r#"{"action":"send_message","target_id":"m7","params":{"conversation_id":"c1","size_bytes":8},"dry_run":true}"#;
+        assert_eq!(s.call(&a, "ontology_action", &args(dry), t + 1).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.store.objects_of("Message").len(), 0, "dry run must not write");
+        let live = dry.replace("true", "false");
+        assert_eq!(s.call(&a, "ontology_action", &args(&live), t + 2).get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(s.store.objects_of("Message").len(), 1);
+    }
 }
