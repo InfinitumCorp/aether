@@ -819,4 +819,14 @@ mod tests {
         assert_eq!(s.store.objects_of("Message").len(), 1);
         assert_eq!(s.store.get_object("Message", &Json::str("m5")).unwrap().get("size_bytes"), Some(&Json::int(8)));
     }
+    #[test]
+    fn unknown_action_name_is_rejected_and_writes_nothing() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let bad = r#"{"action":"delete_everything","target_id":"m1","params":{},"dry_run":false}"#;
+        let r = s.call(&a, "ontology_action", &args(bad), t + 1);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.objects_of("Message").len(), 0);
+        assert_eq!(s.store.get_object("Device", &Json::str("d1")).unwrap().get("revoked"), Some(&Json::Bool(false)));
+    }
 }
