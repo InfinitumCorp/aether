@@ -856,4 +856,14 @@ mod tests {
         assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
         assert_eq!(s.store.objects_of("Message").len(), 0);
     }
+    #[test]
+    fn mark_read_on_unknown_message_is_rejected_and_writes_nothing() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let bad = r#"{"action":"mark_read","target_id":"ghost","params":{},"dry_run":false}"#;
+        let r = s.call(&a, "ontology_action", &args(bad), t + 1);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.objects_of("Message").len(), 0);
+        assert_eq!(s.store.get_object("Device", &Json::str("d1")).unwrap().get("revoked"), Some(&Json::Bool(false)));
+    }
 }
