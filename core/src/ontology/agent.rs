@@ -847,4 +847,13 @@ mod tests {
         assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
         assert_eq!(s.store.objects_of("Message").len(), 0);
     }
+    #[test]
+    fn send_message_to_unknown_conversation_is_rejected_and_writes_nothing() {
+        let (mut s, t) = svc();
+        let a = alice();
+        let bad = r#"{"action":"send_message","target_id":"m11","params":{"conversation_id":"nope","size_bytes":8},"dry_run":false}"#;
+        let r = s.call(&a, "ontology_action", &args(bad), t + 1);
+        assert_eq!(r.get("ok"), Some(&Json::Bool(false)));
+        assert_eq!(s.store.objects_of("Message").len(), 0);
+    }
 }
